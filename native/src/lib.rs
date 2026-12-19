@@ -92,7 +92,7 @@ fn dependency(path: &Path) -> bool {
 /// Bun exports the parser symbol through its native ABI.
 mod parser {
   use std::borrow::Cow;
-  use std::path::PathBuf;
+  use std::path::Path;
 
   use bun_native_plugin::Result;
   use bun_native_plugin::bun;
@@ -121,8 +121,9 @@ mod parser {
     let settings = unsafe { handle.external(External::<Settings>::inner_from_raw)? }
       .ok_or_else(|| CompileError::configuration("Missing Solid compiler settings"))?;
 
-    let requested = PathBuf::from(handle.path()?.as_ref());
-    if dependency(&requested) || !matches!(handle.output_loader(), BunLoader::BUN_LOADER_JSX | BunLoader::BUN_LOADER_TSX) {
+    let name = handle.path()?;
+    let requested = Path::new(name.as_ref());
+    if skip_request(requested, handle.output_loader()) {
       return Ok(());
     }
     let path = requested.canonicalize()?;
@@ -132,54 +133,79 @@ mod parser {
     if dependency(&path) {
       return Ok(());
     }
+
+    let (code, loader) = compile_component(settings, &path, root, handle.input_source_code()?)?;
+    handle.set_output_source_code(code, loader);
+    Ok(())
+  }
+
+  /// Leave dependencies and non-JSX imports to Bun before resolving the path or reading the file.
+  #[allow(
+    clippy::single_call_fn,
+    reason = "The parser must decide which imports to skip before it touches the filesystem."
+  )]
+  fn skip_request(requested: &Path, loader: BunLoader) -> bool {
+    dependency(requested) || !matches!(loader, BunLoader::BUN_LOADER_JSX | BunLoader::BUN_LOADER_TSX)
+  }
+
+  /// Both renderers hash the same project-relative filename for each server function.
+  #[allow(
+    clippy::single_call_fn,
+    reason = "Keep the wire ID and renderer settings explicit at the Solid compiler boundary."
+  )]
+  fn directive_options(filename: &str, generate: Generate) -> TransformDirectivesOptions {
+    let mode = if generate == Generate::Ssr { "server" } else { "client" };
+    TransformDirectivesOptions {
+      filename: Some(filename.to_owned()),
+      root: Some(".".into()),
+      mode: Some(mode.into()),
+      ..Default::default()
+    }
+  }
+
+  /// Compile the selected file and report the original source only after both passes succeed.
+  #[allow(
+    clippy::single_call_fn,
+    reason = "Keep both compiler passes independent of Bun's raw parser handle."
+  )]
+  fn compile_component(settings: &Settings, path: &Path, root: &Path, source: Cow<'_, str>) -> Result<(String, BunLoader)> {
     let base = if path.starts_with(&settings.cwd) {
-      &settings.cwd
+      settings.cwd.as_path()
     } else {
       root.parent().unwrap_or(root)
     };
     let filename = path.strip_prefix(base)?.to_string_lossy().replace('\\', "/");
-    let source = handle.input_source_code()?;
-    let mut component = Cow::Borrowed(source.as_ref());
-    let mut functions = None;
-    if source.contains("use server") || source.contains('\\') {
-      let options = TransformDirectivesOptions {
-        filename: Some(filename.clone()),
-        root: Some(".".into()),
-        mode: Some(
-          if settings.options.generate == Generate::Ssr {
-            "server"
-          } else {
-            "client"
-          }
-          .into(),
-        ),
-        ..Default::default()
-      };
+    let directives = if source.contains("use server") || source.contains('\\') {
+      let options = directive_options(&filename, settings.options.generate);
       let transformed = transform_directives(source.as_ref().to_owned(), Some(options))?;
-      if transformed.valid {
-        if settings.inputs.get().is_none() {
-          return Err(CompileError::configuration("Use buildServerFunctions() for server directives").into());
-        }
-        component = Cow::Owned(transformed.code);
-        functions = Some(
-          transformed
-            .functions
-            .into_iter()
-            .map(|function| Reference {
-              id:      function.id,
-              name:    function.name,
-              exports: function.exports,
-            })
-            .collect(),
-        );
-      }
+      transformed.valid.then_some(transformed)
+    } else {
+      None
+    };
+    let coordinator = settings.inputs.get();
+    if directives.is_some() && coordinator.is_none() {
+      return Err(CompileError::configuration("Use buildServerFunctions() for server directives").into());
     }
+    let component = directives
+      .as_ref()
+      .map_or_else(|| source.as_ref(), |module| module.code.as_str());
     let options = CompileOptions {
       filename: Some(filename),
       ..settings.options.clone()
     };
-    let result = compile(&component, &options)?;
-    if let Some(sender) = settings.inputs.get() {
+    let result = compile(component, &options)?;
+    if let Some(sender) = coordinator {
+      let functions = directives.map(|module| {
+        module
+          .functions
+          .into_iter()
+          .map(|function| Reference {
+            id:      function.id,
+            name:    function.name,
+            exports: function.exports,
+          })
+          .collect()
+      });
       sender
         .send(Input {
           path: path.to_string_lossy().into_owned(),
@@ -193,9 +219,11 @@ mod parser {
     } else {
       BunLoader::BUN_LOADER_JS
     };
-    handle.set_output_source_code(result.code, loader);
-    Ok(())
+    Ok((result.code, loader))
   }
+
+  #[cfg(test)]
+  mod tests;
 }
 
 #[cfg(test)]

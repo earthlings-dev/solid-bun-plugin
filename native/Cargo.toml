@@ -1,6 +1,6 @@
 [package]
 name = "solid-bun-native"
-version = "0.1.0"
+version = "0.1.1"
 description = "Compile Solid components on Bun's parser threads."
 repository = "https://github.com/earthlings-dev/solid-bun-plugin"
 edition = "2024"
