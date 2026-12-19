@@ -39,7 +39,7 @@ A function-level directive can instead sit inside a function body in a mixed mod
 
 ## Build both halves together
 
-From the application directory, build a single browser entry. Use `sourceRoots` and `packages` to select its source as in the [base plugin](internals.md#select-a-file). Optional `hydratable` applies to component compilation. Optional `minify` and `sourcemap` apply to both bundles. The [example host](../example/functions.ts) consumes the returned artifacts.
+From the application directory, build a single browser entry. Use `sourceRoots` and `packages` to select its source as in the [base plugin](internals.md#select-a-file). Optional `hydratable` applies to component compilation. Optional `minify` and `sourcemap` apply to both bundles. The standalone dispatcher defaults to unminified output. The [example host](../example/functions.ts) opts into minification. Set [`nativeAddon`](native.md#use-the-parser-in-a-coordinated-build) to compile eligible JSX on Bun's parser threads. For built-in asset serving and compression, use [`buildApplication`](application.md#serve-precompressed-assets).
 
 ```ts
 import { buildServerFunctions } from "@earthlings/solid-bun-plugin/server-functions"

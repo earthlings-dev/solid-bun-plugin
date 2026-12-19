@@ -41,6 +41,8 @@ Browser B ◀──────────────────────�
 
 The [coordinated build](docs/application.md) embeds only browser assets in the public route table. The local example admits everyone, uses an in-memory store, and resets on process or application replacement. Apply access checks and use persistent storage for a private event.
 
+`buildApplication` minifies production JavaScript and CSS and prepares [Brotli and gzip representations](docs/application.md#serve-precompressed-assets) for each compressible browser asset. Run `bun run bench --output .cache/performance/before.json` to measure the transfer sizes, compilation costs, streaming responses, inventory updates, and application replacements. Use a fresh filename for each run.
+
 ## What changes after a click
 
 Consider a button whose text and disabled state both depend on the remaining seats. After the last reservation, the *same* button should show zero seats and refuse another click. Producing valid JavaScript is only the first part of that contract.
@@ -81,6 +83,7 @@ For a server-rendered page, [pair a server build with a hydrating browser build]
 | Choose between component refresh, application replacement, and Bake | [Development hosts](docs/development.md) |
 | Package a single executable, or compare AOT and the JIT | [Executable deployment](docs/executables.md) |
 | Benchmark the optional Rust parser hook | [Native compiler bridge](docs/native.md) |
+| Measure hydration, rebuilds, load, and memory across upgrades | [Performance benchmarks](docs/performance.md) |
 | Follow one component through Bun, the compiler, and the renderer | [Architecture](docs/architecture.md) |
 | Understand why a JSX setting alone misses the behavior | [Design decisions](docs/design-decisions.md) |
 | Configure the loader, select files, or diagnose a failed transform | [Plugin internals](docs/internals.md) |

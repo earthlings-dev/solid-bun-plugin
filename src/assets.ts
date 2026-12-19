@@ -1,9 +1,11 @@
 /** Convert Bun's final browser output graph to Solid module IDs and an explicit set of public responses. */
 import { basename, relative, resolve } from 'node:path'
+import { brotliCompressSync, constants } from 'node:zlib'
 
 import type { BuildOutput } from 'bun'
 
 import { SolidError } from './diagnostics'
+import type { PublicFile } from './representations'
 import type { Assets } from './server'
 
 /** The same spelling is used for lazy module IDs and the server's asset index. */
@@ -11,10 +13,24 @@ export function moduleId(path: string) {
   return relative(process.cwd(), resolve(path)).replaceAll('\\', '/')
 }
 
+/** Compress the final bytes once, after minification, linking, and hashing. */
+function encode(bytes: Uint8Array<ArrayBuffer>, type: string, enabled: boolean) {
+  const data = bytes.toBase64()
+  if (!enabled || !/^(?:text\/|application\/(?:javascript|json|wasm|xml)|image\/svg\+xml)/i.test(type))
+    return { data }
+  const br = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
+  const gzip = Bun.gzipSync(bytes)
+  return {
+    data,
+    ...(br.length < bytes.length && { br: br.toBase64() }),
+    ...(gzip.length < bytes.length && { gzip: gzip.toBase64() }),
+  }
+}
+
 /** Exclude maps and reject ambiguous output URLs before the application can start. */
-export async function publicAssets(build: BuildOutput, entry: string) {
+export async function publicAssets(build: BuildOutput, entry: string, precompress: boolean) {
   if (!build.metafile) throw new SolidError('check', 'Missing browser output graph.')
-  const files = []
+  const files: PublicFile[] = []
   const outputs = new Map<string, string>()
   for (const output of build.outputs) {
     if (output.kind === 'sourcemap') continue
@@ -23,11 +39,8 @@ export async function publicAssets(build: BuildOutput, entry: string) {
       throw new SolidError('check', 'Invalid or duplicate public filename ' + name)
     const url = '/assets/' + name
     outputs.set(name, url)
-    files.push({
-      url,
-      type: output.type || Bun.file(name).type,
-      data: new Uint8Array(await output.arrayBuffer()).toBase64(),
-    })
+    const type = output.type || Bun.file(name).type
+    files.push({ url, type, ...encode(new Uint8Array(await output.arrayBuffer()), type, precompress) })
   }
   function lookup(path: string) {
     const url = outputs.get(basename(path))

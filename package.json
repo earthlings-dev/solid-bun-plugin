@@ -40,6 +40,11 @@
     "./reactivescript": "./src/reactivescript.ts"
   },
   "scripts": {
+    "bench": "bun tests/performance/run.ts",
+    "bench:browser": "bun tests/performance/run.ts --suite browser",
+    "bench:chromium": "bun tests/performance/run.ts --suite chromium",
+    "bench:webview": "bun tests/performance/run.ts --suite webview",
+    "bench:native": "bun run build:native && bun tests/performance/run.ts --suite native",
     "typecheck": "bun check && bun check -p example && bun check -p browser && bun check -p native",
     "lint": "bun lint --max-warnings 0",
     "format": "bun fmt src tests browser example native/bridge.test.ts native/tsconfig.json package.json bunfig.toml && cargo +nightly fmt --manifest-path native/Cargo.toml",

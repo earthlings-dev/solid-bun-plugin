@@ -13,6 +13,8 @@ export interface ApplicationOptions extends Omit<ServerFunctionsOptions, 'hydrat
   server: string
   /** Discover local route components and expose them to both builds through the routes import. */
   pages?: string
+  /** Embed smaller Brotli and gzip representations. Defaults to true outside the development host. */
+  precompress?: boolean
 }
 
 /** Deploy the single private entry. Its assets contain URLs and module relationships only. */
@@ -30,13 +32,16 @@ export async function buildApplication(options: ApplicationOptions): Promise<App
 
 /** Only the development host attaches a revision notification channel. */
 export async function buildRevision(
-  { server, pages, ...options }: ApplicationOptions,
+  { server, pages, precompress, ...options }: ApplicationOptions,
   revision?: string,
 ): Promise<ApplicationBuild> {
+  if (precompress !== undefined && typeof precompress !== 'boolean')
+    throw new TypeError('Expected a boolean for precompress.')
+  const production = revision === undefined
   const routes = pages ? pageModules(resolve(pages)) : undefined
   let assets: Assets | undefined
   const pair = await buildPair(
-    { ...options, hydratable: true },
+    { ...options, minify: options.minify ?? production, hydratable: true },
     {
       ...(revision && {
         banner: `if (!globalThis.__solidUpdates) {
@@ -46,7 +51,7 @@ export async function buildRevision(
       }),
       plugins: routes ? [routes] : [],
       async entry(client, ids) {
-        const payload = await publicAssets(client, options.client)
+        const payload = await publicAssets(client, options.client, precompress ?? production)
         assets = payload.assets
         return `import app from ${JSON.stringify('./' + moduleId(server))}
         import {createHandler} from '@earthlings/solid-bun-plugin/server'

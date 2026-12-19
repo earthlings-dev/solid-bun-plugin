@@ -37,6 +37,7 @@ Use a macOS host with [Bun WebView's WebKit backend](https://bun.com/docs/runtim
 | `bun run test:browser` | Run both processes concurrently. A Chromium-only result cannot establish WebKit behavior. |
 | `bun test tests/runtime.test.ts` | Render directly in Bun using a preload and the test DOM. This checks a different module loader. |
 | `bun run test:native` | Build the optional Linux addon and compare its results and timings to ordinary builds. |
+| `bun run bench:browser` | Use the [same browser drivers](../browser/drivers.ts) to measure loading, hydration, submissions, and incremental edits concurrently. |
 
 The [shared scenarios](../browser/behavior.ts) cover mounting and disposal, the original SSR node, delayed content, edits during hydration, repeated component edits, standalone server functions, two live reservations, route membership changes, Bake rebuilding, and both executable modes. Both drivers also run the [TSRX and ReactiveScript cases](../browser/formats.ts). They use the browser's own DOM operations and wait for observable results. On Linux the WebView Chrome backend would exercise Chromium again. Keep `backend: "webkit"` and run the two-engine command on macOS. Running Bun's test runner in JavaScriptCore alone does not tell you which engine ran the page.
 
@@ -72,14 +73,18 @@ tests/
 ├── runtime.test.ts            Loader order, DOM execution, import identity, and runtime edits
 ├── tooling.test.ts            Formatter output and type-aware lint diagnostics
 ├── application.test.ts        Streaming, request isolation, routes, assets, and graph disposal
+├── assets.test.ts             Raw negotiated bytes, variants, and validators
+├── performance.test.ts        Regression detection and report preservation
+├── performance/               Application and browser benchmarks
 ├── server.test.ts             Fresh Bun process and HTTP responses
 └── formats.test.ts            TSRX styles and ReactiveScript programs
 browser/
 ├── behavior.ts                Scenarios shared across independent engines
+├── drivers.ts                 Browser contexts, native input, errors, and cleanup
 ├── formats.ts                 Scoped styles, style-only edits, and program hydration
 ├── view.ts                    Browser actions and observable DOM conditions
 ├── app.test.ts                Playwright, browser errors, transport, and hydration controls
-└── webview.test.ts            WebKit driver and navigation events
+└── webview.test.ts            WebKit identity and shared scenarios
 native/
 └── bridge.test.ts             Rust compiler parity and build measurements
 ```

@@ -1,5 +1,7 @@
 /** Keep inventory in the server process so two tabs share the remaining seats. */
-let available = 2
+import { capacity } from './seats'
+
+let available = capacity
 const clients = new Set<(count: number) => void>()
 export function count() {
   return available

@@ -136,6 +136,8 @@ Bun.plugin preload ───▶ runtime ──────┘                   
 | Replace a running application | [`develop` and `ApplicationHost`](development.md) | The host admits a new graph after startup, then drains the previous graph. |
 | Let Bun discover pages and layouts | [`solidBake`](development.md#let-bake-select-the-page) | Bake supplies the module side and route metadata to the two Solid entries. |
 | Package an executable | [`compileApplication`](executables.md) | The final executable contains the private module and its selected public assets. |
-| Use parser threads for ordinary components | [`solidNative`](native.md) | The optional Rust hook receives immutable settings per build. |
+| Use parser threads for local components | [`solidNative` or `nativeAddon`](native.md) | The Rust hook receives separate settings per renderer. A paired build also collects source and directive metadata. |
 
 A paired build uses the same component hooks twice. Its manifest connects the two targets. A preload has no second target, and a browser refresh has no authority to create a server route. Keeping these choices separate lets an application bring its own router, HTTP policy, and entry points.
+
+The [production build](application.md#serve-precompressed-assets) minifies before it derives browser asset URLs and encodes the selected output bytes. The server chooses a representation for each request. A [native build](native.md#use-the-parser-in-a-coordinated-build) changes how the hook lowers local components. The same coordinator verifies both graphs before returning either artifact.

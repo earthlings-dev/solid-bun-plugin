@@ -1,12 +1,17 @@
-//! Bun runs the Solid compiler on parser threads for ordinary component builds.
+//! Bun's parser threads compile Solid components and report each build's inputs.
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::OnceLock;
+use std::sync::mpsc::Sender;
 
 use napi::bindgen_prelude::External;
 use napi_derive::napi;
 use solidjs_compiler::CompileOptions;
 use solidjs_compiler::Generate;
 use solidjs_compiler::SourceNames;
+
+/// Pass the original bytes and the compiler's references back to the JavaScript thread.
+pub mod coordination;
 
 /// Bun looks up the name and the parser callback in the shared library by symbol.
 mod registration {
@@ -39,6 +44,8 @@ pub struct Settings {
   cwd:     PathBuf,
   /// Common settings shared by the parser threads for this build.
   options: CompileOptions,
+  /// The coordinator attaches one channel before Bun starts the parser threads.
+  inputs:  OnceLock<Sender<coordination::Input>>,
 }
 
 /// The JavaScript plugin selects the renderer before registering the parser callback.
@@ -65,6 +72,7 @@ pub fn configure(roots: Vec<String>, cwd: String, generate: Renderer, hydratable
   External::new(Settings {
     roots:   roots.into_iter().map(PathBuf::from).collect(),
     cwd:     cwd.into(),
+    inputs:  OnceLock::new(),
     options: CompileOptions {
       generate: renderer,
       hydratable,
@@ -83,6 +91,7 @@ fn dependency(path: &Path) -> bool {
 
 /// Bun exports the parser symbol through its native ABI.
 mod parser {
+  use std::borrow::Cow;
   use std::path::PathBuf;
 
   use bun_native_plugin::Result;
@@ -97,6 +106,8 @@ mod parser {
   use solidjs_compiler::transform_directives;
 
   use super::Settings;
+  use super::coordination::Input;
+  use super::coordination::Reference;
   use super::dependency;
 
   #[bun]
@@ -121,15 +132,19 @@ mod parser {
     if dependency(&path) {
       return Ok(());
     }
-    let filename = path
-      .strip_prefix(&settings.cwd)
-      .or_else(|_| path.strip_prefix(root))?
-      .to_string_lossy()
-      .replace('\\', "/");
+    let base = if path.starts_with(&settings.cwd) {
+      &settings.cwd
+    } else {
+      root.parent().unwrap_or(root)
+    };
+    let filename = path.strip_prefix(base)?.to_string_lossy().replace('\\', "/");
     let source = handle.input_source_code()?;
+    let mut component = Cow::Borrowed(source.as_ref());
+    let mut functions = None;
     if source.contains("use server") || source.contains('\\') {
       let options = TransformDirectivesOptions {
         filename: Some(filename.clone()),
+        root: Some(".".into()),
         mode: Some(
           if settings.options.generate == Generate::Ssr {
             "server"
@@ -140,15 +155,39 @@ mod parser {
         ),
         ..Default::default()
       };
-      if transform_directives(source.as_ref().to_owned(), Some(options))?.valid {
-        return Err(CompileError::configuration("Use buildServerFunctions() for server directives").into());
+      let transformed = transform_directives(source.as_ref().to_owned(), Some(options))?;
+      if transformed.valid {
+        if settings.inputs.get().is_none() {
+          return Err(CompileError::configuration("Use buildServerFunctions() for server directives").into());
+        }
+        component = Cow::Owned(transformed.code);
+        functions = Some(
+          transformed
+            .functions
+            .into_iter()
+            .map(|function| Reference {
+              id:      function.id,
+              name:    function.name,
+              exports: function.exports,
+            })
+            .collect(),
+        );
       }
     }
     let options = CompileOptions {
       filename: Some(filename),
       ..settings.options.clone()
     };
-    let result = compile(&source, &options)?;
+    let result = compile(&component, &options)?;
+    if let Some(sender) = settings.inputs.get() {
+      sender
+        .send(Input {
+          path: path.to_string_lossy().into_owned(),
+          source: source.into_owned(),
+          functions,
+        })
+        .map_err(|error| CompileError::configuration(format!("The build stopped collecting Solid inputs. {error}")))?;
+    }
     let loader = if path.extension().is_some_and(|ext| ext == "tsx") {
       BunLoader::BUN_LOADER_TS
     } else {
@@ -161,6 +200,7 @@ mod parser {
 
 #[cfg(test)]
 mod tests {
+  use std::error::Error;
   use std::path::Path;
 
   use solidjs_compiler::Generate;
@@ -169,7 +209,33 @@ mod tests {
   use super::Renderer;
   use super::Settings;
   use super::configure;
+  use super::coordination::Input;
+  use super::coordination::capture;
+  use super::coordination::inputs;
   use super::dependency;
+
+  #[test]
+  fn each_build_reports_its_own_source_exactly_once() -> Result<(), Box<dyn Error>> {
+    let browser = configure(Vec::new(), ".".into(), Renderer::Dom, true, false);
+    let server = configure(Vec::new(), ".".into(), Renderer::Ssr, true, false);
+    let client = capture(&browser)?;
+    let other = capture(&server)?;
+    if capture(&browser).is_ok() {
+      return Err("a second channel replaced the first".into());
+    }
+    browser.inputs.get().ok_or("missing sender")?.send(Input {
+      path:      "view.tsx".into(),
+      source:    "<button/>".into(),
+      functions: None,
+    })?;
+    if !inputs(&other).is_empty()
+      || !matches!(inputs(&client).as_slice(), [file] if file.source == "<button/>")
+      || !inputs(&client).is_empty()
+    {
+      return Err("the coordinator lost, duplicated, or shared a component".into());
+    }
+    Ok(())
+  }
 
   #[test]
   fn simultaneous_builds_keep_their_renderer_and_source_names() -> Result<(), Box<Settings>> {

@@ -3,7 +3,7 @@ import { buildServerFunctions } from '@earthlings/solid-bun-plugin/server-functi
 
 import { loadHandler } from './handler'
 
-const { client, server } = await buildServerFunctions({ client: './src/booking.tsx' })
+const { client, server } = await buildServerFunctions({ client: './src/booking.tsx', minify: true })
 const script = client.outputs.find((file) => file.kind === 'entry-point')
 const handler = server.outputs.find((file) => file.kind === 'entry-point')
 if (!script || !handler) throw new Error('Expected a client entry and a handler.')

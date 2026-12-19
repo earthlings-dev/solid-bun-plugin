@@ -5,6 +5,19 @@ import { basename, join, relative } from 'node:path'
 
 import type { BuildOutput } from 'bun'
 
+import { options } from '../example/options'
+
+/** Point both entries and page discovery at the same copy of the example. */
+export function office(app: Pick<Awaited<ReturnType<typeof project>>, 'path'>) {
+  return {
+    ...options,
+    client: app.path(options.client),
+    server: app.path(options.server),
+    pages: app.path(required(options.pages, 'example pages')),
+    sourceRoots: [app.path('src')],
+  }
+}
+
 /** Require a real value when the following assertion depends on a particular runtime resource. */
 export function required<T>(value: T | null | undefined, label: string): T {
   if (value === undefined || value === null) throw new Error(`Missing ${label}.`)

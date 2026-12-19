@@ -15,6 +15,8 @@ The right host depends on the smallest unit that can change safely. Start the co
 
 ## Replace a running application
 
+The development host defaults to readable bundles and skips precompression during edits. Explicit [application options](application.md#serve-precompressed-assets) override these choices. Compare [the cost of a full build and an incremental edit](performance.md#measure-a-component-edit) separately.
+
 Run `bun run dev:full` and open `/`. Create `example/src/pages/offers.tsx` with this component.
 
 ```tsx

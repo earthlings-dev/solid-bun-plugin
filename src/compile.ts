@@ -22,14 +22,16 @@ async function compiler() {
 
 /** The two builds share a manifest. Ordinary compilation has no authority to expose a function. */
 export interface Directives {
-  /** Reject a mid-build edit before the second pass can compile a different component. */
+  /** Reject different versions of a shared input before the build returns either artifact. */
   observe?(file: Source, source: string): void
   /** Associate an input with Solid's wire IDs before either bundle leaves the build. */
-  record(file: Source, source: string, result: TransformDirectivesResult): void
+  record(file: Source, source: string, result: Pick<TransformDirectivesResult, 'functions'>): void
 }
 
 /** Optional stages belong to a single build. Runtime imports have no bundler options. */
 interface Stages {
+  /** The parser hook reads local JSX and reports the bytes it compiled when the build ends. */
+  native?: (file: Source) => void
   /** Register the physical input with the runtime before parsing, even when the edit has errors. */
   track?: (path: string) => Promise<void>
   /** The HTML overlay needs a complete location or no structured location at all. */
@@ -87,8 +89,17 @@ function applyDirective(
 }
 
 /** Identify files that must be checked for directives even when another loader handles the script. */
-async function inputFor(request: FileRequest, settings: Settings, { styles, directives, track }: Stages) {
+async function inputFor(
+  request: FileRequest,
+  settings: Settings,
+  { styles, directives, track, native }: Stages,
+) {
   const selected = await select(request, settings, styles?.filter ?? scripts)
+  if (native && selected && !selected.package && jsx.test(selected.path)) {
+    // Bun can skip onBeforeParse when onLoad supplies the contents.
+    native(selected)
+    return
+  }
   // A paired browser build must never silently send an unselected directive module to Bun.
   if (
     !selected &&

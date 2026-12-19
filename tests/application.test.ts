@@ -5,7 +5,8 @@ import { buildApplication, loadApplication } from '@earthlings/solid-bun-plugin/
 import { ApplicationHost } from '@earthlings/solid-bun-plugin/revisions'
 import { serveApplication } from '@earthlings/solid-bun-plugin/server'
 
-import { project, required } from './project'
+import { office, project, required } from './project'
+import { streamingServer } from './streaming'
 
 type Project = Awaited<ReturnType<typeof project>>
 
@@ -22,36 +23,7 @@ test('a paired build protects renderer selection from conflicting package condit
 test('the shell precedes data, concurrent requests keep their headers, and disconnects dispose the view', async () => {
   await using app = await project()
   await app.write('src/client.ts', 'export const ready=true')
-  await app.write(
-    'src/server.tsx',
-    `
-    import {getRequestEvent,httpHeader,httpStatus} from '@solidjs/web'
-    import {createMemo,onCleanup,Loading} from 'solid-js'
-    const gates=new Map()
-    const disposed=new Set()
-    export default {
-      api(request){
-        const id=new URL(request.url).searchParams.get('id')
-        if(request.method==='POST')gates.get(id)?.resolve()
-        return Response.json(disposed.has(id))
-      },
-      render(){
-        const path=new URL(getRequestEvent().request.url).pathname.slice(1)
-        if(path==='redirect'){httpStatus(307);httpHeader('Location','/other');return <div/>}
-        httpHeader('X-Page',path)
-        const gate=Promise.withResolvers()
-        gates.set(path,gate)
-        onCleanup(()=>disposed.add(path))
-        const data=createMemo(async()=>{
-          await gate.promise
-          const event = getRequestEvent()
-          if(path==='late')event.response.headers.set('Location','/other')
-          return 'released-'+new URL(event.request.url).pathname.slice(1)
-        })
-        return <><h1>Shell</h1><Loading fallback={<span>Waiting</span>}><p>{data()}</p></Loading></>
-      }
-    }`,
-  )
+  await app.write('src/server.tsx', streamingServer)
   using server = serveApplication(await loadApplication(await build(app)), { port: 0 })
   const request = (path: string, init?: RequestInit) => fetch(new URL(path, server.url), init)
   const redirect = await request('redirect', { redirect: 'manual' })
@@ -93,17 +65,6 @@ test('the shell precedes data, concurrent requests keep their headers, and disco
   await request('api/release?id=late', { method: 'POST' })
   expect(await late.text()).toContain('window.location="/other"')
 })
-
-function office(app: Project) {
-  return {
-    client: app.path('src/full-client.tsx'),
-    server: app.path('src/full-server.tsx'),
-    pages: app.path('src/pages'),
-    sourceRoots: [app.path('src')],
-    packages: ['@solidjs/router'],
-    conditions: ['solid'],
-  }
-}
 
 test('only the browser artifact set is public and each route uses its emitted entry and stylesheet', async () => {
   await using app = await project()

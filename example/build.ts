@@ -4,6 +4,7 @@ import { solid } from '@earthlings/solid-bun-plugin'
 const build = await Bun.build({
   entrypoints: ['./src/client.tsx'],
   target: 'browser',
+  minify: true,
   outdir: './dist',
   naming: '[name].[ext]',
   plugins: [solid({ generate: 'dom' })],

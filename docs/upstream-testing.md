@@ -66,6 +66,8 @@ For the shop case, compare the returned entry and module keys against `main.rx`,
 
 ## Check a version change
 
+Save [comparable performance reports](performance.md#compare-an-upgrade) before and after upgrading. Keep the input sizes, browser selection, repetitions, and machine fixed. Rebuild the native addon before comparing coordinated compiler paths.
+
 1. Capture the current lockfile identity, application revision, `bun --version`, platform, exact package versions, selected conditions, and renderer. Record whether an upstream comparison used an archive or a particular source revision.
 2. Establish a baseline with the [seat picker](getting-started.md), [paired hydration](ssr.md), and each extension in the claimed support range. Record missing environments as untested.
 3. Change one compatible group at a time. When peers force a coordinated update, record the group. Inspect actual resolved packages before attributing a change to one member.

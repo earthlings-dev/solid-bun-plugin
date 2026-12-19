@@ -101,12 +101,47 @@ Bun output graph ──▶ manifest ──▶ Solid SSR resolves the selected ro
                        │                  ├── stylesheet for seats
                        │                  └── module preload for the page
                        ▼
-             /assets/<hashed file> ──▶ exact browser output bytes
+             /assets/<hashed file> ──▶ negotiate the representation
 ```
 
 [Asset conversion](../src/assets.ts) keeps static imports and associated CSS alongside their emitted files. The initial entry is marked `isEntry`. Solid walks its dependencies and the lazy components actually rendered. The home page needs only shell CSS. A direct request for Seats also needs its page CSS. The [browser checks](../browser/behavior.ts) inspect the computed style on both a direct load and a client navigation.
 
 The host registers only emitted browser files under `/assets/`. It excludes separate source maps. An inline map travels inside the script itself. Keep `sourcemap` disabled for public builds unless you intend to distribute that content. The server bundle, source directory, raw metafile, and handler are private. Do not serve the build directory as a whole.
+
+## Serve precompressed assets
+
+Run `bun run example:full` and open the Network panel on a fresh visit to `/seats`. Select the main JavaScript request. Look for `Vary: Accept-Encoding`, a long-lived immutable cache policy, and an `ETag`. A browser advertising Brotli should see `Content-Encoding: br` on the main entry. Tiny stylesheets may be smaller as plain CSS.
+
+| Option | `buildApplication` default | `develop` default | Effect |
+| --- | --- | --- | --- |
+| `minify` | `true` | `false` | Bun minifies both graphs, including browser scripts, route chunks, and CSS. |
+| `precompress` | `true` | `false` | Embed gzip and Brotli alongside the original when each reduces the size. |
+| `nativeAddon` | Omitted | Omitted | Give the [Rust parser](native.md#use-the-parser-in-a-coordinated-build) an explicit addon path for local JSX and TSX. |
+
+Each boolean overrides its own default. Pass `precompress: false` when a proxy already compresses your files and you want to save space in the private entry. Pass `minify: false` for readable output. To compare builds, keep the same graph and change one option at a time.
+
+```text
+Bun links and names the browser file
+              │
+              ├── original bytes ────────────────┐
+              ├── Brotli if smaller ────────────┤
+              └── gzip if smaller ──────────────┤
+                                                ▼
+                                   private server entry
+                                                │
+GET /assets/<name> + Accept-Encoding ──▶ choose bytes and ETag
+                                                │
+                          matching validator ◀──┴──▶ no matching validator
+                                  │                           │
+                                  ▼                           ▼
+                                 304                    selected body
+```
+
+The [build step](../src/assets.ts) runs `Bun.gzipSync` and Bun's built-in `node:zlib` Brotli compressor at quality 5 on the final text, JavaScript, JSON, XML, SVG, and WebAssembly outputs. Separate source maps never enter this list. The manifest still names the original hashed URL. The host has no extra `.gz` or `.br` routes and never compresses a response during a request. The same bytes travel inside both [executable modes](executables.md).
+
+The [route handler](../src/representations.ts) uses the client's [encoding preferences](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.3). Explicit weights take precedence over a wildcard. The host prefers Brotli, then gzip, on equal weights. A missing or empty header gets the original. The original is also the fallback unless the client excludes it. If every available choice is unacceptable, the handler returns `406`. Pages, API responses, server functions, and live streams keep their own response policies.
+
+Each representation has its own validator and length. A conditional `GET` with the gzip validator still needs the Brotli body if the new request selects Brotli. A matching `If-None-Match` returns `304`. `HEAD` returns the selected headers without a body. The [transport tests](../tests/assets.test.ts) request raw bytes with automatic decoding disabled and compare the direct listener with a revision host. They also decompress the selected scripts and styles and compare them with Bun's original output.
 
 ## Stream the document
 

@@ -13,6 +13,8 @@ export interface Source {
   readonly path: string
   /** Project-relative or package-qualified name with the original extension. */
   readonly filename: string
+  /** Package modules use the JavaScript adapter even when their physical path is outside node_modules. */
+  readonly package?: true
 }
 
 /** The subset of a Bun request that can affect JSX or language ownership. */
@@ -76,7 +78,7 @@ async function packageFile(path: string, options: Settings): Promise<Source | un
         typeof manifest.name === 'string'
       ) {
         if (options.packages.includes(manifest.name)) {
-          return { path, filename: manifest.name + '/' + portable(relative(directory, path)) }
+          return { path, filename: manifest.name + '/' + portable(relative(directory, path)), package: true }
         }
         return
       }

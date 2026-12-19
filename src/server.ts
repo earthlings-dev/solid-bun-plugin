@@ -17,6 +17,8 @@ import type {
 } from '@solidjs/web/server-functions/server'
 import { provideRequestEvent } from '@solidjs/web/storage'
 
+import { assetRoute, type PublicFile } from './representations'
+
 /** A browser entry and its generated URL dependencies. All URLs are public. */
 export interface Assets {
   /** Initial browser modules, in execution order. */
@@ -52,8 +54,6 @@ export interface ApplicationHandler {
   /** Native Bun routes for direct hosting. Install them together with the fetch fallback. */
   routes: Record<string, Response | ((request: Request) => Promise<Response>)>
 }
-
-type PublicFile = { url: string; type: string; data: string }
 
 /** Render a document using Solid's own bootstrap, header lifecycle, and cancellation path. */
 export function streamPage(
@@ -104,11 +104,7 @@ export async function createHandler(
   const missing = () => new Response(null, { status: 404 })
   const routes: ApplicationHandler['routes'] = {}
   Object.setPrototypeOf(routes, null)
-  for (const { url, type, data } of files) {
-    routes[url] = new Response(Uint8Array.fromBase64(data), {
-      headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' },
-    })
-  }
+  for (const file of files) routes[file.url] = assetRoute(file)
   async function functions(request: Request) {
     if (!requiresAdmission) return missing()
     const admission = await app.authorize?.(request)
@@ -132,9 +128,11 @@ export async function createHandler(
     routes,
     async fetch(request) {
       const path = new URL(request.url).pathname
-      const file = routes[path]
-      if (file instanceof Response) return file.clone()
-      if (path.startsWith('/assets/')) return missing()
+      if (path.startsWith('/assets/')) {
+        const file = routes[path]
+        if (file instanceof Response) return file.clone()
+        return file?.(request) ?? missing()
+      }
       if (path.startsWith('/_server/')) return functions(request)
       if (path.startsWith('/api/')) return api(request)
       return page(request)

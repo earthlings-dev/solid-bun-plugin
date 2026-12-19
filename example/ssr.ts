@@ -12,6 +12,7 @@ async function bundle(generate: 'dom' | 'ssr') {
   const result = await Bun.build({
     entrypoints: [`./src/${entry}.tsx`],
     target: client ? 'browser' : 'bun',
+    minify: true,
     conditions: [client ? 'browser' : 'node', ...(router ? ['solid'] : [])],
     outdir: client ? './dist/client' : './dist/server',
     naming: '[name].[ext]',

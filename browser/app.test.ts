@@ -8,7 +8,7 @@ import { type Browser, chromium, type Page } from 'playwright'
 
 import { project, required, serve, sourceMap } from '../tests/project'
 import { scenarios } from './behavior'
-import type { View } from './view'
+import { chromiumTab, chromiumView } from './drivers'
 
 let browser: Browser
 beforeAll(async () => {
@@ -18,40 +18,10 @@ afterAll(async () => {
   await browser?.close()
 })
 
-async function tab() {
-  const context = await browser.newContext()
-  const page = await context.newPage()
-  page.setDefaultTimeout(5000)
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  return { page, errors, [Symbol.asyncDispose]: () => context.close() }
+function tab() {
+  return chromiumTab(browser)
 }
-
-async function open(): Promise<View> {
-  const client = await tab()
-  const { page } = client
-  return {
-    visit: async (url, holdScript) => {
-      if (holdScript) await hydrateButton(page, url, holdScript)
-      else await page.goto(url)
-    },
-    reload: async () => {
-      await page.reload()
-    },
-    click: (selector) => page.click(selector),
-    fill: (selector, value) => page.fill(selector, value),
-    read: (expression) => page.evaluate(expression),
-    back: async () => {
-      await page.goBack()
-    },
-    navigation: async (trigger) => {
-      await Promise.all([page.waitForEvent('load'), trigger()])
-    },
-    errors: client.errors,
-    [Symbol.asyncDispose]: client[Symbol.asyncDispose],
-  }
-}
-scenarios(open)
+scenarios(() => chromiumView(browser, hydrateButton))
 
 test('one form POST carries the revalidated route query while the form tracks submission', async () => {
   await using app = await project()

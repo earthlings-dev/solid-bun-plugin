@@ -2,53 +2,97 @@
 import { expect, test } from 'bun:test'
 
 import { solid, type SolidOptions } from '@earthlings/solid-bun-plugin'
+import { buildApplication, loadApplication } from '@earthlings/solid-bun-plugin/application'
 import { solidNative } from '@earthlings/solid-bun-plugin/native'
+import { buildServerFunctions } from '@earthlings/solid-bun-plugin/server-functions'
+import { decodeResponse } from '@solidjs/web/server-functions/server'
 
-import { execute, project, required } from '../tests/project'
+import { moduleId } from '../src/assets'
+import { buildPair } from '../src/pair'
+import { execute, office, project, required } from '../tests/project'
+import { writeSchedule } from '../tests/schedule'
 
-/** Vary the cost of JSX lowering and the number of imports while keeping the same component count. */
-function schedule(index: number, picker: string) {
-  switch (index % 4) {
-    case 0:
-      return picker
-    case 1:
-      return `import {SeatPicker as Button} from './picker${index - 1}'
-    export function SeatPicker(props:{title?:string}){
-      return <article data-room={${index}}><header>{props.title ?? "Main stage"}</header><Button/></article>
-    }`
-    case 2:
-      return `import {createSignal,Show} from 'solid-js'
-    import {SeatPicker as Event} from './picker${index - 1}'
-    export function SeatPicker(){
-      const [open,toggle]=createSignal(true)
-      return <section><button aria-expanded={open()} onClick={()=>toggle(v=>!v)}>Room ${index}</button>
-        <Show when={open()} fallback={<span>Closed</span>}><Event title="Matinee"/></Show>
-      </section>
-    }`
-    default:
-      return `import {For} from 'solid-js'
-    import {SeatPicker as Room} from './picker${index - 1}'
-    export function SeatPicker(){
-      return <main><h1>Schedule ${index}</h1>
-        <For each={["Friday","Saturday","Sunday"]}>{day=><article><h2>{day}</h2><Room/></article>}</For>
-      </main>
-    }`
+test('the coordinator rejects a shared component edited after the native browser pass', async () => {
+  await using app = await project()
+  const client = app.path('src/View.tsx')
+  await app.write('src/View.tsx', 'export const View=()=> <button>Reserve</button>')
+  const pair = buildPair(
+    { client, sourceRoots: [app.dir], nativeAddon: './solid.node' },
+    {
+      plugins: [],
+      async entry() {
+        await app.write('src/View.tsx', 'export const View=()=> <button>Changed</button>')
+        return 'export {View} from ' + JSON.stringify('./' + moduleId(client))
+      },
+    },
+  )
+  await expect(pair).rejects.toThrow('Shared input changed')
+})
+
+test('the parser hook builds both renderers alongside router JSX and server references', async () => {
+  await using app = await project()
+  await app.copyExample()
+  const options = office(app)
+  const ordinary = await buildApplication(options)
+  const native = await buildApplication({ ...options, nativeAddon: './solid.node' })
+  expect(native.manifest).toEqual(ordinary.manifest)
+  expect(native.assets.scripts).toEqual(ordinary.assets.scripts)
+  const host = await loadApplication(native)
+  const response = await host.fetch(new Request('http://localhost/seats'))
+  expect(await response.text()).toContain('Reservations')
+  const action = required(
+    native.manifest.find((fn) => fn.name === 'readSeats'),
+    'read reference',
+  )
+  const result = await host.fetch(
+    new Request('http://localhost/_server/data/' + encodeURIComponent(action.id), {
+      headers: { origin: 'http://localhost', 'X-Server-Function-Format': '8' },
+    }),
+  )
+  expect(result.status).toBe(200)
+  expect(await decodeResponse(result)).toBe(2)
+  await result.bytes()
+  await expect(buildApplication({ ...options, nativeAddon: './missing.node' })).rejects.toThrow(
+    'missing.node',
+  )
+  const mapped = await buildApplication({ ...options, nativeAddon: './missing.node', sourcemap: 'linked' })
+  expect(mapped.manifest).toEqual(ordinary.manifest)
+  expect(mapped.client.outputs.some((file) => file.kind === 'sourcemap')).toBe(true)
+})
+
+test('inline directives still use the coordinator and unselected JSX cannot expose a server operation', async () => {
+  await using app = await project()
+  await app.write(
+    'src/main.tsx',
+    `import {Label} from './Label'
+    export async function read(){'use server';return 'secret-body'}
+    export const Page=()=> <Label/>`,
+  )
+  await app.write('src/Label.jsx', 'export function Label(){return <h1>Seats</h1>}')
+  const options = {
+    client: app.path('src/main.tsx'),
+    sourceRoots: [app.path('src')],
+    nativeAddon: './solid.node',
   }
-}
+  const pair = await buildServerFunctions(options)
+  const ordinary = await buildServerFunctions({ client: options.client, sourceRoots: options.sourceRoots })
+  expect(pair.manifest).toEqual(ordinary.manifest)
+  expect(pair.manifest.map((fn) => fn.name)).toEqual(['read'])
+  const code = await required(pair.client.outputs[0], 'client output').text()
+  expect(code).not.toContain('secret-body')
+  expect(code).toContain('Seats')
+  await app.write('private.jsx', `'use server';export async function read(){return 'private'}`)
+  await app.write('src/Label.jsx', `export {read as Label} from '../private'`)
+  await expect(buildServerFunctions(options)).rejects.toThrow('outside the selected')
+})
 
 test('the parser hook produces the same reactive component bundles as onLoad', async () => {
   await using app = await project()
   await app.copyExample()
   const native = (opts: SolidOptions) => solidNative(opts, './solid.node')
-  const source = await Bun.file(app.path('src/SeatPicker.tsx')).text()
   for (const workload of ['single', 'repeated', 'schedule']) {
     const size = workload === 'single' ? 1 : 128
-    const imports: string[] = []
-    for (let i = 0; i < size; i++) {
-      await app.write(`src/picker${i}.tsx`, workload === 'schedule' ? schedule(i, source) : source)
-      imports.push(`export {SeatPicker as Picker${i}} from './picker${i}'`)
-    }
-    await app.write('src/all.ts', imports.join('\n'))
+    await writeSchedule(app, size, workload === 'schedule')
     for (const generate of ['dom', 'ssr'] as const) {
       const options = { generate, sourceRoots: [app.path('src')], hydratable: true }
       const run = async (plugin: typeof solid, entry = 'all.ts') => {

@@ -21,8 +21,10 @@ export interface ServerFunctionsOptions extends Pick<
   client: string
   /** Additional package export conditions for both renderers. */
   conditions?: readonly string[]
-  /** Minify both artifacts. Defaults to false. */
+  /** Minify both artifacts. Production application builds enable this by default. */
   minify?: boolean
+  /** Use the built Rust addon for eligible local components. Composed maps use the ordinary compiler. */
+  nativeAddon?: string
   /** Opt into bundle maps. Directive modules map only to their transformed text. */
   sourcemap?: BuildConfig['sourcemap']
 }
@@ -111,7 +113,14 @@ export async function buildPair(
   options: ServerFunctionsOptions,
   app?: ApplicationLink,
 ): Promise<ServerFunctionsBuild> {
-  const { client: entry, minify = false, sourcemap = 'none', conditions = [], ...selection } = options
+  const {
+    client: entry,
+    minify = false,
+    sourcemap = 'none',
+    conditions = [],
+    nativeAddon,
+    ...selection
+  } = options
   const extra = additionalConditions(conditions)
   const cwd = process.cwd()
   const config = { minify, sourcemap, inputSourcemaps: !!sourcemap && sourcemap !== 'none' }
@@ -145,6 +154,7 @@ export async function buildPair(
             }
           },
         },
+        nativeAddon,
       ),
     ],
   })
@@ -181,6 +191,7 @@ export async function buildPair(
             }
           },
         },
+        nativeAddon,
       ),
     ],
   })
