@@ -27,11 +27,20 @@ export function registerSolid(options: SolidOptions): void {
     )
   if (!isServer && !('document' in globalThis))
     throw new SolidError('setup', 'Install a DOM environment before registering the browser renderer.')
+  // Bun treats plugin contents as virtual source. Its URL loader watches the underlying file.
+  const watching = process.execArgv.some((arg) => arg === '--watch' || arg === '--hot')
+  const stages = watching
+    ? {
+        track: async (path: string) => {
+          await import(path + '?url')
+        },
+      }
+    : {}
   Bun.plugin({
     name: 'solid-runtime',
     setup(build) {
       build.onLoad({ filter: scripts, namespace: 'file' }, ({ path }) =>
-        compile({ path, namespace: 'file' }, settings),
+        compile({ path, namespace: 'file' }, settings, stages),
       )
     },
   })

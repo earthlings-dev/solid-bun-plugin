@@ -8,7 +8,7 @@ import { checkTarget, configure, type SolidOptions } from './options'
 import { scripts } from './selection'
 
 /** Create a new compiler hook with an optional manifest owned by this build pair. */
-export function components(options: SolidOptions, directives?: Directives): BunPlugin {
+export function components(options: SolidOptions, directives?: Directives, filter = scripts): BunPlugin {
   const settings = configure(options)
   return {
     name: 'solid',
@@ -18,7 +18,7 @@ export function components(options: SolidOptions, directives?: Directives): BunP
       if (settings.refresh && (!html || process.env['NODE_ENV'] === 'production'))
         throw new SolidError('setup', 'Enable refresh only in the HTML development host.')
       const stages = { maps: mapsEnabled(build.config), html, ...(directives && { directives }) }
-      build.onLoad({ namespace: 'file', filter: scripts }, (request) => load(request, settings, stages))
+      build.onLoad({ namespace: 'file', filter }, (request) => load(request, settings, stages))
     },
   }
 }

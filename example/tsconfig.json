@@ -5,5 +5,5 @@
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web"
   },
-  "include": ["*.ts", "src"]
+  "include": ["*.ts", "src", "bake"]
 }

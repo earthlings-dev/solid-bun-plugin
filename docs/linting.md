@@ -6,15 +6,16 @@ A Solid project has three different questions to answer. Does the editor underst
 
 ## Check the checkout
 
-From the repository root, run `bun run typecheck`, `bun run lint`, and `bun run format`. Use a Bun build that provides `check`, `lint`, and `fmt`. [The reference version](upstream-testing.md#reference-versions) has all three. Formatting writes the source, tests, example, and package manifest. Review the resulting changes.
+From the repository root, run `bun run format`, `bun run typecheck`, and `bun run lint`. Use a Bun build that provides `check`, `lint`, and `fmt`. [The reference version](upstream-testing.md#reference-versions) has all three. Formatting writes the source, tests, example, and package manifest, then runs Cargo's formatter for the optional bridge. Have Rust and `rustfmt` available for that step. Review the resulting changes.
 
 | Project | Scope | Why it is separate |
 | --- | --- | --- |
 | [`tsconfig.json`](../tsconfig.json) | `src` and `tests` | Bun types, preserved modules, strict optional properties, and unchecked index access checks belong to the plugin and build tests. |
 | [`example/tsconfig.json`](../example/tsconfig.json) | Build hosts and component sources | Extend the root settings with browser libraries, preserved JSX, and Solid 2's web types. |
-| [`browser/tsconfig.json`](../browser/tsconfig.json) | Playwright tests and imported helpers | Callbacks run in a browser even though Bun launches the test. |
+| [`browser/tsconfig.json`](../browser/tsconfig.json) | Playwright and WebView tests and imported helpers | Callbacks run in a browser even though Bun launches the test. |
+| [`native/tsconfig.json`](../native/tsconfig.json) | Native addon integration test and benchmark | Check the driver without requiring a compiled addon for ordinary builds. |
 
-`bun run typecheck` checks all three scopes. A plain `bun check` at the root covers only the first. [`bunfig.toml`](../bunfig.toml) enables type-aware linting, and the lint command accepts zero warnings. Reactive correctness still needs the review and behavior checks below.
+`bun run typecheck` checks all four scopes. A plain `bun check` at the root covers only the first. The Bake browser entry references the DOM library for the hydration root. [`bunfig.toml`](../bunfig.toml) enables type-aware linting, and the lint command accepts zero warnings. Run `cargo clippy --manifest-path native/Cargo.toml --locked --release --all-targets -- -D warnings` for the parser hook. Reactive correctness still needs the review and behavior checks below.
 
 ## Configure the editor
 

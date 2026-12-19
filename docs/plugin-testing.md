@@ -8,10 +8,39 @@ Run these commands from the checkout. The first test command needs Bun and the p
 bun install --frozen-lockfile
 bun test
 bunx playwright install chromium
-bun run test:browser
+bun run test:chromium
 ```
 
 Use `bun test --coverage` for the plugin's source coverage. The [test configuration](../bunfig.toml) excludes test helpers, generated application bundles imported through `blob:` URLs, dependencies, and the example. The browser suite runs separately and measures the behavior of the finished applications. [Type checking and linting](linting.md#check-the-checkout) cover both test projects.
+
+## Run both browser engines
+
+Use a macOS host with [Bun WebView's WebKit backend](https://bun.com/docs/runtime/webview#backends), a compatible Bake-capable Bun canary, and the matching Playwright Chromium installation. Run `bun run test:browser`. The command launches two independent processes in parallel and lets both finish even if one fails. The combined result requires both to pass.
+
+```text
+                    bun run test:browser
+                             │
+            ┌────────────────┴────────────────┐
+            ▼                                 ▼
+     test:chromium                       test:webview
+     Playwright                          Bun.WebView
+     Chromium and V8                     WebKit and JavaScriptCore
+            │                                 │
+            └───────── shared scenarios ───────┘
+                    separate ports and copies
+```
+
+| Command | Contract |
+| --- | --- |
+| `bun run test:chromium` | Run [Playwright](../browser/app.test.ts), including request interception, exception stacks, browser errors, and a held mutation response. |
+| `bun run test:webview` | Request [WebKit explicitly](../browser/webview.test.ts) and verify its user agent before running the shared behavior. A host without that backend fails this suite. |
+| `bun run test:browser` | Run both processes concurrently. A Chromium-only result cannot establish WebKit behavior. |
+| `bun test tests/runtime.test.ts` | Render directly in Bun using a preload and the test DOM. This checks a different module loader. |
+| `bun run test:native` | Build the optional Linux addon and compare its results and timings to ordinary builds. |
+
+The [shared scenarios](../browser/behavior.ts) cover mounting and disposal, the original SSR node, delayed content, edits during hydration, repeated component edits, standalone server functions, two live reservations, route membership changes, Bake rebuilding, and both executable modes. Both drivers also run the [TSRX and ReactiveScript cases](../browser/formats.ts). They use the browser's own DOM operations and wait for observable results. On Linux the WebView Chrome backend would exercise Chromium again. Keep `backend: "webkit"` and run the two-engine command on macOS. Running Bun's test runner in JavaScriptCore alone does not tell you which engine ran the page.
+
+Playwright adds checks that depend on its network and debugging APIs. For example, it can withhold the hydration script and inspect the parsed button. Both engines can compare the current button with a reference saved in the document before the client module ran. Keep both observations when changing the test drivers.
 
 ## Start with the claim
 
@@ -29,7 +58,7 @@ What could be broken while the test still passes? Start with the cheapest test t
 
 ## Find a failing case
 
-Use the smallest suite that crosses the boundary in question. For example, run `bun test tests/build.test.ts` for a resolution failure, or `bun run test:browser --test-name-pattern hydration` for an attachment failure.
+Use the smallest suite that crosses the boundary in question. For example, run `bun test tests/build.test.ts` for a resolution failure, or `bun run test:chromium --test-name-pattern hydration` for an attachment failure.
 
 ```text
 example/                      One application for manual use and automation
@@ -40,11 +69,18 @@ tests/
 ├── build.test.ts              Loader chaining, graph inputs, and recovery
 ├── maps.test.ts               Final mappings, original content, and minified server exceptions
 ├── directives.test.ts         Proxy isolation, registration IDs, and failed pairs
-├── runtime.test.ts            Loader order, fresh processes, and import identity
+├── runtime.test.ts            Loader order, DOM execution, import identity, and runtime edits
+├── application.test.ts        Streaming, request isolation, routes, assets, and graph disposal
 ├── server.test.ts             Fresh Bun process and HTTP responses
 └── formats.test.ts            TSRX styles and ReactiveScript programs
 browser/
-└── app.test.ts                Browser errors, HTTP calls, refresh, mount, hydration, routing, and styles
+├── behavior.ts                Scenarios shared across independent engines
+├── formats.ts                 Scoped styles, style-only edits, and program hydration
+├── view.ts                    Browser actions and observable DOM conditions
+├── app.test.ts                Playwright, browser errors, transport, and hydration controls
+└── webview.test.ts            WebKit driver and navigation events
+native/
+└── bridge.test.ts             Rust compiler parity and build measurements
 ```
 
 [The test helper](../tests/project.ts) creates a fresh project under `tests/`, where the package and its dependencies resolve normally. The browser and server checks copy [the example](../example/src/SeatPicker.tsx) without its output directory. An older bundle cannot satisfy a new run. Reusing the running example matters because a hand-written fixture without `import { capacity }` would quietly stop testing the transitive edge.

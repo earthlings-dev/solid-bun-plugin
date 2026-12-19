@@ -1,6 +1,6 @@
 /** Keep every build in a fresh project below this checkout so Bun resolves the real dependencies. */
 import { cp, mkdtemp, rm } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, relative } from 'node:path'
 
 import type { BuildOutput } from 'bun'
 
@@ -29,6 +29,12 @@ export async function project() {
         recursive: true,
         filter: (path) => basename(path) !== 'dist',
       })
+      const config = Bun.file(join(dir, 'tsconfig.json'))
+      const settings = (await config.json()) as Record<string, unknown>
+      await Bun.write(
+        config,
+        JSON.stringify({ ...settings, extends: relative(dir, join(import.meta.dir, '../tsconfig.json')) }),
+      )
     },
     async [Symbol.asyncDispose]() {
       await rm(dir, { recursive: true, force: true })
@@ -38,9 +44,15 @@ export async function project() {
 
 /** Run the actual application in a fresh Bun process and wait for its ephemeral loopback address. */
 export async function serve(cwd: string, ...args: string[]) {
-  const child = Bun.spawn([process.execPath, ...args], {
+  return launch(cwd, [process.execPath, ...args])
+}
+
+/** Run a copied executable from a directory with no application files and no bun on PATH. */
+export async function launch(cwd: string, command: string[], standalone = false) {
+  const start = performance.now()
+  const child = Bun.spawn(command, {
     cwd,
-    env: { ...process.env, PORT: '0' },
+    env: standalone ? { PATH: '', PORT: '0' } : { ...process.env, PORT: '0' },
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -63,7 +75,7 @@ export async function serve(cwd: string, ...args: string[]) {
   }
   try {
     const url = await ready.promise
-    return { url, logs: () => log, [Symbol.asyncDispose]: close }
+    return { url, startup: performance.now() - start, logs: () => log, [Symbol.asyncDispose]: close }
   } catch (error) {
     await close()
     throw error

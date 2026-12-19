@@ -12,7 +12,11 @@ test('a missing native binding fails the first owned load before the server star
     stderr: 'pipe',
     timeout: 3000,
   })
-  const [exit, stdout, stderr] = await Promise.all([child.exited, child.stdout.text(), child.stderr.text()])
+  const [exit, stdout, stderr] = await Promise.all([
+    child.exited,
+    Bun.readableStreamToText(child.stdout),
+    Bun.readableStreamToText(child.stderr),
+  ])
   expect(exit).toBe(1)
   expect(stdout).not.toContain('http://')
   expect(stderr).toContain('[solid:binding]')

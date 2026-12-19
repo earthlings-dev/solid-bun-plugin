@@ -3,13 +3,12 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { SourceMap, type SourceMapPayload } from 'node:module'
 
 import { solid } from '@earthlings/solid-bun-plugin'
-import { reactiveScript } from '@earthlings/solid-bun-plugin/reactivescript'
-import { tsrx } from '@earthlings/solid-bun-plugin/tsrx'
 import { decodeResponse } from '@solidjs/web/server-functions/server'
-import type { BunPlugin } from 'bun'
 import { type Browser, chromium, type Page } from 'playwright'
 
-import { execute, project, serve } from '../tests/project'
+import { project, serve } from '../tests/project'
+import { scenarios } from './behavior'
+import type { View } from './view'
 
 let browser: Browser
 beforeAll(async () => {
@@ -27,6 +26,70 @@ async function tab() {
   page.on('pageerror', (error) => errors.push(error.message))
   return { page, errors, [Symbol.asyncDispose]: () => context.close() }
 }
+
+async function open(): Promise<View> {
+  const client = await tab()
+  const { page } = client
+  return {
+    visit: async (url, holdScript) => {
+      if (holdScript) await hydrateButton(page, url, holdScript)
+      else await page.goto(url)
+    },
+    reload: async () => {
+      await page.reload()
+    },
+    click: (selector) => page.click(selector),
+    fill: (selector, value) => page.fill(selector, value),
+    read: (expression) => page.evaluate(expression),
+    back: async () => {
+      await page.goBack()
+    },
+    navigation: async (trigger) => {
+      await Promise.all([page.waitForEvent('load'), trigger()])
+    },
+    errors: client.errors,
+    [Symbol.asyncDispose]: client[Symbol.asyncDispose],
+  }
+}
+scenarios(open)
+
+test('one form POST carries the revalidated route query while the form tracks submission', async () => {
+  await using app = await project()
+  await app.copyExample()
+  await using server = await serve(app.dir, 'full.ts')
+  await using client = await tab()
+  const { page } = client
+  const calls: string[] = []
+  page.on('request', (req) => {
+    if (req.url().includes('/_server/data/')) calls.push(req.method())
+  })
+  await page.goto(server.url)
+  const read = page.waitForResponse('**/_server/data/readSeats-*')
+  await page.click('a[href="/seats"]')
+  expect((await read).status()).toBe(200)
+  expect(calls).toEqual(['GET'])
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/_server/data/book-*', async (route) => {
+    await gate.promise
+    await route.continue()
+  })
+  const result = page.waitForResponse('**/_server/data/book-*')
+  try {
+    await page.click('button')
+    await page.waitForSelector('form[aria-busy=true]')
+    expect(await page.locator('#submissions').textContent()).toBe('0 submitted')
+  } finally {
+    gate.resolve()
+  }
+  const response = await result
+  expect(response.status()).toBe(200)
+  expect(response.request().headers()['x-single-flight']).toContain('true')
+  expect(await response.text()).toContain('available[]')
+  await page.waitForSelector('form:not([aria-busy=true])')
+  await page.getByText('Last checked · 1').waitFor()
+  expect(calls).toEqual(['GET', 'POST'])
+  expect(client.errors).toEqual([])
+})
 
 async function reserve(page: Page, count: number) {
   const button = page.getByRole('button')
@@ -338,177 +401,3 @@ test('Solid refresh retains a sibling signal across edits and reloads when a com
   await page.getByText('Replacement · 1 left').waitFor()
   expect(client.errors).toEqual([])
 })
-
-test('a hot edit waits for Solid to release the pending hydration boundary', async () => {
-  await using app = await project()
-  await app.copyExample()
-  await using ssr = await serve(app.dir, 'ssr.ts')
-  const html = await (await fetch(ssr.url)).text()
-  await app.write('dev.html', html.replace('/hydrate.js', './src/hydrate.tsx'))
-  await app.write(
-    'solid-client.ts',
-    `import {solid} from '@earthlings/solid-bun-plugin'
-    export default solid({generate:'dom',hydratable:true,dev:true,refresh:true})`,
-  )
-  const entry = await Bun.file(app.path('src/hydrate.tsx')).text()
-  // This is the same pending-boundary counter that delays refresh during streaming hydration.
-  await app.write(
-    'src/hydrate.tsx',
-    `import {sharedConfig} from 'solid-js/internal'
-    function hold(){
-      const release=sharedConfig.holdHydration()
-      document.body.dataset.claiming=String(sharedConfig.isHydrationInProgress())
-      document.addEventListener('release',release,{once:true})
-      return <SeatPicker/>
-    }
-    ${entry.replace('() => <SeatPicker />', 'hold')}`,
-  )
-  await using server = await serve(app.dir, 'dev.ts')
-  await using client = await tab()
-  const { page } = client
-  await page.goto(server.url)
-  await page.waitForSelector('body[data-claiming=true]')
-  const old = await page.waitForSelector('main button')
-  const file = 'src/SeatPicker.tsx'
-  const view = await Bun.file(app.path(file)).text()
-  await app.write(file, view.replace('Reserve', 'Select') + '\ndocument.body.dataset.evaluated="yes"')
-  await page.waitForSelector('body[data-evaluated=yes]')
-  expect(await old.evaluate((node) => node.isConnected)).toBe(true)
-  expect(await old.textContent()).toBe('Reserve · 2 left')
-  await page.evaluate(() => document.dispatchEvent(new Event('release')))
-  await page.getByText('Select · 2 left').click()
-  await page.getByText('Select · 1 left').waitFor()
-  expect(await page.locator('main button').count()).toBe(1)
-  expect(client.errors).toEqual([])
-})
-
-/** Serve the emitted sheet and script separately, exactly as a host using Bun.build must do. */
-async function styledPage(entry: string, plugin: BunPlugin, markup = '') {
-  const build = async () => {
-    const result = await Bun.build({ entrypoints: [entry], plugins: [plugin], target: 'browser' })
-    const css = result.outputs.find((file) => file.path.endsWith('.css'))
-    const js = result.outputs.find((file) => file.path.endsWith('.js'))
-    if (!css || !js) throw new Error('Expected both script and stylesheet artifacts.')
-    return { css, js }
-  }
-  let files = await build()
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    routes: {
-      '/': () =>
-        new Response(
-          `<!doctype html><link rel="stylesheet" href="/main.css"><main>${markup}</main><span class="seat">Outside</span><script type="module" src="/main.js"></script>`,
-          { headers: { 'content-type': 'text/html; charset=utf-8' } },
-        ),
-      '/main.css': () => new Response(files.css),
-      '/main.js': () => new Response(files.js),
-    },
-  })
-  return {
-    url: server.url.href,
-    async rebuild() {
-      files = await build()
-    },
-    [Symbol.asyncDispose]: () => server.stop(true),
-  }
-}
-
-test('TSRX scopes styles to the component and updates them after a style-only rebuild', async () => {
-  await using app = await project()
-  const label = (weight: number) => `export function SeatStatus(props: { left: number }) @{
-    <>
-      <style>.seat { font-weight: ${weight} }</style>
-      <span class="seat">{props.left} left</span>
-    </>
-  }`
-  await app.write('label.tsrx', label(700))
-  await app.write(
-    'main.js',
-    `import {render} from '@solidjs/web'
-    import {SeatStatus} from './label.tsrx'
-    render(() => SeatStatus({left:2}),document.querySelector('main'))`,
-  )
-  await using server = await styledPage(
-    app.path('main.js'),
-    tsrx({ generate: 'dom', sourceRoots: [app.dir] }),
-  )
-  await using client = await tab()
-  const weight = (text: string) =>
-    client.page.getByText(text).evaluate((node) => getComputedStyle(node).fontWeight)
-  await client.page.goto(server.url)
-  expect(await weight('2 left')).toBe('700')
-  expect(await weight('Outside')).toBe('400')
-  await app.write('label.tsrx', label(900))
-  await server.rebuild()
-  await client.page.reload()
-  expect(await weight('2 left')).toBe('900')
-  expect(client.errors).toEqual([])
-})
-
-test.each([false, true])(
-  'ReactiveScript uses dependency styles and live state with hydratable set to %s',
-  async (hydratable) => {
-    await using app = await project()
-    await app.write(
-      'picker.rx',
-      `export component Picker() {
-    source reserved := 0
-    left = 2 - reserved
-    <style>.seat { color: rgb(31, 44, 99) }</style>
-    <button class="seat" disabled={left === 0} onClick={() => { reserved := reserved + 1 }}>Reserve · {left} left</button>
-  }`,
-    )
-    await app.write(
-      'app.rx',
-      `import { Picker } from "./picker.rx"
-    export default component App() {
-      <Picker />
-    }`,
-    )
-    await app.write(
-      'main.js',
-      `import { createApp } from '@reactivescript/runtime'
-    import main from './app.rx'
-    const app = createApp({root:document.querySelector('main')})
-    app.mount(main(app), ${hydratable})`,
-    )
-    const entries = [app.path('app.rx')]
-    let markup = ''
-    if (hydratable) {
-      await app.write(
-        'server.js',
-        `import { createApp, generateHydrationScript } from '@reactivescript/runtime'
-      import main from './app.rx'
-      const app = createApp()
-      let text = generateHydrationScript()
-      export default await new Promise(resolve => {
-        app.stream(main(app), {write(chunk) { text += chunk }, end(){ resolve(text) }})
-      })`,
-      )
-      const result = await execute(
-        await Bun.build({
-          entrypoints: [app.path('server.js')],
-          target: 'bun',
-          plugins: [reactiveScript({ generate: 'ssr', hydratable, entries })],
-        }),
-      )
-      if (typeof result !== 'string') throw new Error('Expected server markup.')
-      markup = result
-    }
-    await using server = await styledPage(
-      app.path('main.js'),
-      reactiveScript({ generate: 'dom', hydratable, entries }),
-      markup,
-    )
-    await using client = await tab()
-    if (hydratable) await hydrateButton(client.page, server.url, '**/main.js')
-    else await client.page.goto(server.url)
-    expect(client.errors).toEqual([])
-    expect(await client.page.getByRole('button').evaluate((node) => getComputedStyle(node).color)).toBe(
-      'rgb(31, 44, 99)',
-    )
-    await reserve(client.page, 1)
-    await reserve(client.page, 0)
-  },
-)

@@ -1,0 +1,19 @@
+[package]
+name = "solid-bun-native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bun-native-plugin = "0.2.0"
+napi = { version = "3.12", default-features = false, features = ["napi4"] }
+napi-derive = "3.6"
+solidjs-compiler = { git = "https://github.com/solidjs/solid", rev = "c6b68980dfd19825eb7e5a072a4fd91ce436ace1", default-features = false }
+
+[profile.release]
+strip = "debuginfo"

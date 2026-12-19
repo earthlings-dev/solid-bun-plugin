@@ -41,7 +41,7 @@ bun add --dev --exact @reactivescript/compiler@0.3.1
 bun add --exact @reactivescript/runtime@0.3.1 @solidjs/signals@2.0.5
 ```
 
-Serve the emitted CSS as well as the JavaScript. For a single entry, look for the `.css` output in `result.outputs` and include a stylesheet link in the page when it exists. The [browser suite](../browser/app.test.ts) uses the file extension to select the artifact. In the reference Bun build, the artifact's `loader` can still name the entry's source language.
+Serve the emitted CSS as well as the JavaScript. For a single entry, look for the `.css` output in `result.outputs` and include a stylesheet link in the page when it exists. The [browser suite](../browser/formats.ts) uses the file extension to select the artifact. In the reference Bun build, the artifact's `loader` can still name the entry's source language.
 
 ## TSRX needs a stylesheet path
 
@@ -73,7 +73,7 @@ Solid transform
 
 The [style adapter](../src/styles.ts) adds a CSS import to a module with a nonempty sheet. It assigns each sheet a build-local identifier, resolves the import in the `solid-tsrx` namespace, and returns the CSS with the source directory as `resolveDir`. Two files named `SeatStatus.tsrx` can contribute different styles. For a relative asset such as `url("./seat.svg")`, inspect the input in Bun's build metadata. Bun can inline an SVG without writing a separate image. A browser bundle and its SSR partner must agree on the generated class.
 
-The Chromium check compares the label's computed weight with an unrelated element using the same authored class. A style-only edit and a rebuild change the component's weight from `700` to `900`. The [bundle test](../tests/formats.test.ts) removes the last style block and checks that a fresh build emits no stylesheet. An emitted CSS file alone cannot establish that the browser applied it.
+The shared browser check compares the label's computed weight with an unrelated element using the same authored class. A style-only edit and a rebuild change the component's weight from `700` to `900`. The unrelated element stays at `400`. The [bundle test](../tests/formats.test.ts) removes the last style block and checks that a fresh build emits no stylesheet. An emitted CSS file alone cannot establish that the browser applied it.
 
 ## ReactiveScript needs the program
 
@@ -147,4 +147,4 @@ The later source still carries the same package version in its manifest. A check
 
 The adapter targets the released program-wide CSS contract and links one sheet per entry in the `solid-rx` namespace. The stylesheet's resolution base is the program entry directory. Use entry-relative asset references.
 
-The [Chromium test](../browser/app.test.ts) also pairs an SSR program with a hydrating browser build. It sets `hydratable: true` for both, includes `generateHydrationScript()` before the server markup, and calls `app.mount(main(app), true)` on the client. The original button survives, its scoped style applies, and two clicks disable it. Serve the HTML as UTF-8 so the browser decodes the label correctly before hydration. Language-specific hot updates remain unverified. See [upstream tests](upstream-testing.md#reactivescript) for checks to repeat when the compiler changes.
+The [shared browser test](../browser/formats.ts) also pairs an SSR program with a hydrating browser build. It sets `hydratable: true` for both, includes `generateHydrationScript()` before the server markup, and calls `app.mount(main(app), true)` on the client. The original button survives, its scoped style applies, and two clicks disable it. Serve the HTML as UTF-8 so the browser decodes the label correctly before hydration. Language-specific hot updates remain unverified. See [upstream tests](upstream-testing.md#reactivescript) for checks to repeat when the compiler changes.

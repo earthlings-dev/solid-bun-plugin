@@ -8,6 +8,8 @@ Run `bun run example:ssr` at the repository root. The [paired build](../example/
 
 ## Pair the builds
 
+The example here uses one synchronous page. For asynchronous data, [stream a complete application](application.md#stream-the-document) with a request event and generated asset manifest. The [streaming test](../tests/application.test.ts) withholds the data until it observes the shell, then cancels a second request independently.
+
 | Setting | HTML producer | Browser attaching to the HTML |
 | --- | --- | --- |
 | Entry | `src/server.tsx` | `src/hydrate.tsx` |

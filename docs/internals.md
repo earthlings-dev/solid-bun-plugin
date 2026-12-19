@@ -42,6 +42,16 @@ During setup, `checkTarget` accepts `"browser"` for DOM output and `"bun"` for S
 src/
 ├── index.ts         Public solid() factory
 ├── components.ts    Register the component and directive hooks with Bun
+├── application.ts   Join SSR, hydration, public assets, and registration
+├── pair.ts          Check shared source and function identities across builds
+├── assets.ts        Convert Bun's output graph to Solid's asset manifest
+├── discovery.ts     Generate route imports from a single page scan
+├── server.ts        Assemble streaming responses and HTTP routes
+├── revisions.ts     Activate candidates and drain old responses
+├── development.ts   Observe edits and notify open clients
+├── bake.ts          Register the framework and select the renderer per load
+├── native.ts        Attach the optional Rust parser hook
+├── executable.ts    Embed the completed application in a server executable
 ├── runtime.ts       Install a process-local loader from a preload
 ├── server-functions.ts  Build browser references and the matching server handler
 ├── options.ts       Validate the request and freeze build-specific choices

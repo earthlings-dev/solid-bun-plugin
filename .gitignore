@@ -58,6 +58,8 @@ typings/
 
 # Isolated Bun test projects
 /tests/.tmp*/
+/native/target/
+/native/*.node
 
 # Optional npm cache directory
 .npm

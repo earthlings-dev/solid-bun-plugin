@@ -22,12 +22,16 @@ async function compiler() {
 
 /** The two builds share a manifest. Ordinary compilation has no authority to expose a function. */
 export interface Directives {
+  /** Reject a mid-build edit before the second pass can compile a different component. */
+  observe?(file: Source, source: string): void
   /** Associate an input with Solid's wire IDs before either bundle leaves the build. */
   record(file: Source, source: string, result: TransformDirectivesResult): void
 }
 
 /** Optional stages belong to a single build. Runtime imports have no bundler options. */
 interface Stages {
+  /** Register the physical input with the runtime before parsing, even when the edit has errors. */
+  track?: (path: string) => Promise<void>
   /** The HTML overlay needs a complete location or no structured location at all. */
   html?: boolean
   /** Only ordinary builds can compose compiler input maps. */
@@ -86,7 +90,7 @@ function applyDirective(
 export async function compile(
   request: FileRequest,
   settings: Settings,
-  { styles, maps, directives }: Stages = {},
+  { styles, maps, directives, track }: Stages = {},
 ) {
   const selected = await select(request, settings, styles?.filter ?? scripts)
   // A paired browser build must never silently send an unselected directive module to Bun.
@@ -94,18 +98,21 @@ export async function compile(
     !selected && directives && settings.generate === 'dom' && ordinary(request) && scripts.test(request.path)
   if (!selected && !inspectOnly) return
   const file = selected ?? { path: request.path, filename: basename(request.path) }
+  if (track && jsx.test(file.path)) await track(file.path)
   const source = await read(file)
+  if (selected) directives?.observe?.(selected, source)
+  const loader = file.path.endsWith('.jsx') || file.path.endsWith('.js') ? 'js' : 'ts'
+  const original = selected && directives?.observe ? ({ contents: source, loader } as const) : undefined
   const lower = !!selected && (!!styles || jsx.test(file.path))
   const checkDirective = !styles && mayHaveDirective(source)
-  if (!lower && !checkDirective) return
+  if (!lower && !checkDirective) return original
   const { generate, hydratable, dev } = settings
   const { transform, transformDirectives, transformRefresh } = await compiler()
   try {
-    const loader = file.path.endsWith('.jsx') || file.path.endsWith('.js') ? 'js' : 'ts'
     const transformed = checkDirective
       ? applyDirective(transformDirectives, file, source, generate, inspectOnly ? 'outside' : directives)
       : undefined
-    if (!lower) return transformed === undefined ? undefined : ({ contents: transformed, loader } as const)
+    if (!lower) return transformed === undefined ? original : ({ contents: transformed, loader } as const)
     let contents = transformed ?? source
     if (settings.refresh) {
       contents = transformRefresh(contents, {

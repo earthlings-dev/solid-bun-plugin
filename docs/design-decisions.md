@@ -47,7 +47,7 @@ The cost is a platform binding that must actually load in Bun. Record that as a 
 
 ### Why a JavaScript hook
 
-[Bun's native `onBeforeParse` hook](https://bun.com/docs/bundler/plugins) has its own plugin interface. A compiler distributed as a native binding for JavaScript does not automatically implement Bun's parser-thread interface. The initial adapter calls the documented `transform` interface in `onLoad`. A native bridge would need separate compatibility, ownership, and performance evidence.
+[Bun's native `onBeforeParse` hook](https://bun.com/docs/bundler/plugins) has its own plugin interface. A native binding for JavaScript needs a separate adapter to run on Bun's parser threads. The default path calls the supported `transform` interface in `onLoad`. The optional [Rust bridge](native.md) embeds the pinned compiler directly for selected local JSX. It trades a platform-specific build and a narrower option set for parallel compilation. Compare emitted bytes and measured build times before adopting it.
 
 ## Let Bun build the graph once
 

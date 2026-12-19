@@ -7,6 +7,9 @@
   "repository": "https://github.com/earthlings-dev/solid-bun-plugin",
   "files": [
     "src",
+    "native/Cargo.toml",
+    "native/Cargo.lock",
+    "native/src",
     "README.md",
     "LICENSE",
     "docs"
@@ -17,18 +20,39 @@
   "exports": {
     ".": "./src/index.ts",
     "./runtime": "./src/runtime.ts",
+    "./native": "./src/native.ts",
+    "./application": "./src/application.ts",
+    "./revisions": "./src/revisions.ts",
+    "./development": "./src/development.ts",
+    "./server": "./src/server.ts",
+    "./router": "./src/router.ts",
+    "./routes": "./src/routes.ts",
+    "./bake": "./src/bake.ts",
+    "./bake/server": "./src/bake-server.ts",
+    "./bake/client": "./src/bake-client.ts",
+    "./executable": "./src/executable.ts",
     "./server-functions": "./src/server-functions.ts",
     "./tsrx": "./src/tsrx.ts",
     "./reactivescript": "./src/reactivescript.ts"
   },
   "scripts": {
-    "typecheck": "bun check && bun check -p example && bun check -p browser",
+    "typecheck": "bun check && bun check -p example && bun check -p browser && bun check -p native",
     "lint": "bun lint --max-warnings 0",
-    "format": "bun fmt src tests browser example package.json",
-    "test:browser": "bun test --cwd browser",
+    "format": "bun fmt src tests browser example native/bridge.test.ts package.json && cargo fmt --manifest-path native/Cargo.toml",
+    "build:native": "cargo build --release --locked --manifest-path native/Cargo.toml && cp native/target/release/libsolid_bun_native.so native/solid.node",
+    "test:native": "bun run build:native && bun test --cwd native bridge.test.ts",
+    "test:browser": "bun run --parallel --no-exit-on-error test:chromium test:webview",
+    "test:chromium": "bun test --cwd browser app.test.ts",
+    "test:webview": "bun test --cwd browser webview.test.ts",
     "example": "bun run --cwd example build.ts",
     "example:ssr": "bun run --cwd example ssr.ts",
     "example:runtime": "bun run --cwd example --preload ./preload.ts src/print.tsx",
+    "example:full": "bun run --cwd example full.ts",
+    "example:bake": "cd example/bake && bun bake --host=127.0.0.1",
+    "dev:full": "bun run --cwd example dev-full.ts",
+    "dev:watch": "cd example && bun --watch --preload ./preload.ts src/print.tsx",
+    "dev:hot": "cd example && bun --hot --preload ./preload.ts src/print.tsx",
+    "example:compile": "bun run --cwd example deploy.ts",
     "example:functions": "bun run --cwd example functions.ts",
     "example:router": "bun run --cwd example ssr.ts --router",
     "dev": "bun run --cwd example dev.ts --refresh",
@@ -38,11 +62,15 @@
     "@solidjs/compiler": "2.0.4"
   },
   "peerDependencies": {
+    "@solidjs/router": "^2.0.1",
     "@reactivescript/compiler": "0.3.1",
     "@solidjs/web": "^2.0.5",
     "solid-js": "^2.0.5"
   },
   "peerDependenciesMeta": {
+    "@solidjs/router": {
+      "optional": true
+    },
     "@reactivescript/compiler": {
       "optional": true
     }
@@ -50,10 +78,11 @@
   "devDependencies": {
     "@reactivescript/compiler": "0.3.1",
     "@reactivescript/runtime": "0.3.1",
-    "@solidjs/signals": "2.0.5",
     "@solidjs/router": "2.0.1",
+    "@solidjs/signals": "2.0.5",
     "@solidjs/web": "2.0.5",
     "@types/bun": "1.5.0",
+    "happy-dom": "21.0.4",
     "playwright": "1.66.1",
     "solid-js": "2.0.5"
   }

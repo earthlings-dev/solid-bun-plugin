@@ -9,8 +9,10 @@ The [seat picker example](getting-started.md) builds on startup. Its server retu
 | Host | Trigger | Observable effect | What remains to prove |
 | --- | --- | --- | --- |
 | One `Bun.build` call | Application calls the build API | A build result with artifacts or diagnostics | Another edit needs another build and delivery. |
-| [Runtime `--watch`](https://bun.com/docs/runtime/watch-mode) | A watched runtime import changes | Bun restarts the process. | Files read inside a compiler hook may have a different dependency graph. The browser still needs an update. |
-| Runtime `--hot` | Bun reloads changed server modules | Server code can change within a running process. | Browser modules and Solid component state have a separate lifetime. |
+| [Runtime `--watch`](https://bun.com/docs/runtime/watch-mode) | A watched runtime import changes | Bun restarts the process. | Test an [imported TSX edit](runtime.md#observe-a-dependency-edit) independently of the entry. |
+| Runtime `--hot` | A watched import changes | Bun reevaluates server code in the same process. | Globals persist. Browser updates have a separate lifetime. |
+| [`dev:full`](development.md) | A watched source or page membership changes | Rebuild both graphs, activate a valid revision, and reload the document. | Failed builds must leave the last good revision reachable. |
+| [Bun Bake](development.md#let-bake-select-the-page) | Bake updates its route graph | Render and hydrate the selected page with its layouts. | Observe the browser reload separately from the new HTML. |
 | [Bun HTML development server](https://bun.com/docs/bundler/fullstack) | The server observes an edit in its frontend graph | The development bundle can be updated and delivered to connected clients. | Verify which loader ran, whether the page reloaded, and which state survived. |
 
 Run `bun run dev` in the checkout and open the printed URL. Type `Alex` in the note field and reserve a seat. Change `Reserve` to `Book` in [`SeatPicker.tsx`](../example/src/SeatPicker.tsx). Expect `Book · 2 left` and the existing note. The [development entry](../example/src/development.tsx) keeps the note in a separate component and displays its signal in an `output` element. This lets you see that the signal survived even if the browser would restore an input's text by itself.

@@ -132,5 +132,10 @@ Bun.plugin preload ───▶ runtime ──────┘                   
 | Edit an open page | `solid` in `[serve.static]` | The [development host](hmr.md) watches the graph. A refresh registry belongs to one live browser module. |
 | Execute TSX directly | [`registerSolid`](runtime.md) | One explicit registration in a Bun runtime. Imports share the module cache. |
 | Invoke a server operation | [`buildServerFunctions`](server-functions.md) | The client graph determines a private registration entry. The application mounts the resulting handler. |
+| Serve an integrated application | [`buildApplication`](application.md) | One server graph shares state between the renderer and dispatcher. The client build supplies final URLs. |
+| Replace a running application | [`develop` and `ApplicationHost`](development.md) | The host admits a new graph after startup, then drains the previous graph. |
+| Let Bun discover pages and layouts | [`solidBake`](development.md#let-bake-select-the-page) | Bake supplies the module side and route metadata to the two Solid entries. |
+| Package an executable | [`compileApplication`](executables.md) | The final executable contains the private module and its selected public assets. |
+| Use parser threads for ordinary components | [`solidNative`](native.md) | The optional Rust hook receives immutable settings per build. |
 
 A paired build uses the same component hooks twice. Its manifest connects the two targets. A preload has no second target, and a browser refresh has no authority to create a server route. Keeping these choices separate lets an application bring its own router, HTTP policy, and entry points.

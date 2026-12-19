@@ -86,7 +86,9 @@ Server pass ──▶ compare source and IDs ──▶ handler             │
                              response ───────┴──▶ update output
 ```
 
-The [build coordinator](../src/server-functions.ts) uses the same portable filename for both passes. Files with the same basename in different directories can therefore declare equally named functions. The manifest lists `file`, `name`, `id`, and `exports` for each reference. An ID is an address. Possessing one grants no rights.
+The [build coordinator](../src/pair.ts) uses the same portable filename for both passes. Files with the same basename in different directories can therefore declare equally named functions. The manifest lists `file`, `name`, `id`, and `exports` for each reference. An ID is an address. Possessing one grants no rights.
+
+Use `conditions: ["solid"]` together with `packages: ["@solidjs/router"]` to compile router source. The pair selects the browser and server runtime conditions itself. For a query whose `GET` declaration lives in a route module, use the [integrated application](application.md) so the server also evaluates that module. A bare handler can register the function body and still miss its declared read method.
 
 The browser graph supplies the list of declaring modules, so this pair builds in sequence. The server entry needs no manual registration imports. The build rejects duplicate IDs, a changed declaring source, extra registrations, and missing references. Importing the resulting handler awaits registration and checks each expected ID against the runtime registry. A failed pair returns no deployable result. Inspect `AggregateError.errors` for the target's build messages.
 
