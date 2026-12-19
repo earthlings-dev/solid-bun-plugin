@@ -34,7 +34,8 @@ export async function publicAssets(build: BuildOutput, entry: string) {
     if (!url) throw new SolidError('check', 'Missing asset ' + basename(path))
     return url
   }
-  const manifest = Object.create(null) as Assets['manifest']
+  const manifest: Assets['manifest'] = {}
+  Object.setPrototypeOf(manifest, null)
   const assets: Assets = { styles: [], scripts: [], preloads: [], manifest }
   for (const [path, info] of Object.entries(build.metafile.outputs)) {
     if (!/\.(js|css)$/.test(path)) continue

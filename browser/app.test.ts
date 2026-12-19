@@ -1,12 +1,12 @@
 /** Verify native DOM behavior in Chromium against separate Bun processes serving the example. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { SourceMap, type SourceMapPayload } from 'node:module'
+import { SourceMap } from 'node:module'
 
 import { solid } from '@earthlings/solid-bun-plugin'
 import { decodeResponse } from '@solidjs/web/server-functions/server'
 import { type Browser, chromium, type Page } from 'playwright'
 
-import { project, serve } from '../tests/project'
+import { project, required, serve, sourceMap } from '../tests/project'
 import { scenarios } from './behavior'
 import type { View } from './view'
 
@@ -98,6 +98,16 @@ async function reserve(page: Page, count: number) {
   expect(await button.isDisabled()).toBe(count === 0)
 }
 
+/** The browser must call the disposer from the same module instance that mounted the tree. */
+async function disposePage(script: string) {
+  function ownsRoot(input: unknown): input is { dispose(): void } {
+    return !!input && typeof input === 'object' && 'dispose' in input && typeof input.dispose === 'function'
+  }
+  const module: unknown = await import(new URL(script, location.href).href)
+  if (!ownsRoot(module)) throw new TypeError('The browser entry has no disposer.')
+  module.dispose()
+}
+
 test('mount updates both bindings on one button and disposal removes it', async () => {
   await using app = await project()
   await app.copyExample()
@@ -114,12 +124,7 @@ test('mount updates both bindings on one button and disposal removes it', async 
     await original.evaluate((node) => node === document.querySelector('button') && node.isConnected),
   ).toBe(true)
   expect(await original.textContent()).toBe('Reserve · 0 left')
-  await page.evaluate(async () => {
-    const module = (await import(
-      new URL('/client.js', location.href).href
-    )) as typeof import('../example/src/client')
-    module.dispose()
-  })
+  await page.evaluate(disposePage, '/client.js')
   await page.locator('button').waitFor({ state: 'detached' })
   expect(client.errors).toEqual([])
 })
@@ -146,7 +151,7 @@ test('a Chromium exception maps to the authored expression inside minified JSX',
   })
   const entry = build.outputs.find((file) => file.kind === 'entry-point')
   if (!entry?.sourcemap) throw new Error('Expected a mapped browser entry.')
-  const map = new SourceMap((await entry.sourcemap.json()) as SourceMapPayload)
+  const map = new SourceMap(await sourceMap(entry.sourcemap))
   await using client = await tab()
   await client.page.route('http://localhost/ticket.js', async (route) =>
     route.fulfill({ body: await entry.text(), contentType: 'text/javascript' }),
@@ -183,7 +188,7 @@ test('two clients share server inventory only through authorized function reques
   const headers = {
     origin: new URL(server.url).origin,
     'content-type': 'application/json',
-    'X-Server-Function-Format': req.headers()['x-server-function-format']!,
+    'X-Server-Function-Format': required(req.headers()['x-server-function-format'], 'server function format'),
   }
   const url = req.url()
   const data = req.postData() ?? ''
@@ -251,11 +256,8 @@ test('hydration attaches to the server node before its first click', async () =>
   await page.route('**/client.js', async (route) =>
     route.fulfill({ response: await page.request.get(mount.url + 'client.js') }),
   )
+  await page.evaluate(disposePage, '/hydrate.js')
   await page.evaluate(async () => {
-    const hydrated = (await import(
-      new URL('/hydrate.js', location.href).href
-    )) as typeof import('../example/src/hydrate')
-    hydrated.dispose()
     document.querySelector('#root')?.replaceChildren()
     await import(new URL('/client.js', location.href).href)
   })
@@ -315,8 +317,8 @@ async function invalidEdit(
   picker: string,
 ) {
   await app.write(source, picker.replace('onClick', 'on:click'))
-  const deadline = Date.now() + 5000
-  while (!server.logs().includes('on:click') && Date.now() < deadline) await Bun.sleep(30)
+  const deadline = performance.now() + 5000
+  while (!server.logs().includes('on:click') && performance.now() < deadline) await Bun.sleep(30)
   expect(server.logs()).toContain('on:click')
 }
 
@@ -369,7 +371,7 @@ test('Solid refresh retains a sibling signal across edits and reloads when a com
     if (frame === page.mainFrame()) navigations++
   })
   for (let i = 0; i < 10; i++) {
-    await app.write(file, picker.replace('Reserve', 'Book ' + i) + '\nexport function Extra(){return <i/>}')
+    await app.write(file, picker.replace('Reserve', `Book ${i}`) + '\nexport function Extra(){return <i/>}')
     const button = page.getByRole('button', { name: `Book ${i} · 2 left` })
     await button.click()
     await page.getByText(`Book ${i} · 1 left`).waitFor()

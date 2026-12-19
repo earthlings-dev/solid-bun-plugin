@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test'
 import { solid, type SolidOptions } from '@earthlings/solid-bun-plugin'
 import { solidNative } from '@earthlings/solid-bun-plugin/native'
 
-import { execute, project } from '../tests/project'
+import { execute, project, required } from '../tests/project'
 
 /** Vary the cost of JSX lowering and the number of imports while keeping the same component count. */
 function schedule(index: number, picker: string) {
@@ -45,7 +45,7 @@ test('the parser hook produces the same reactive component bundles as onLoad', a
     const size = workload === 'single' ? 1 : 128
     const imports: string[] = []
     for (let i = 0; i < size; i++) {
-      await app.write('src/picker' + i + '.tsx', workload === 'schedule' ? schedule(i, source) : source)
+      await app.write(`src/picker${i}.tsx`, workload === 'schedule' ? schedule(i, source) : source)
       imports.push(`export {SeatPicker as Picker${i}} from './picker${i}'`)
     }
     await app.write('src/all.ts', imports.join('\n'))
@@ -62,7 +62,14 @@ test('the parser hook produces the same reactive component bundles as onLoad', a
         if (!result.success)
           throw new AggregateError(result.logs, result.logs.map((log) => log.message).join('\n'))
         const ms = (Bun.nanoseconds() - start) / 1e6
-        return { result, ms, code: await result.outputs[0]!.text() }
+        return {
+          result,
+          ms,
+          code: await required(
+            result.outputs.find((file) => file.kind === 'entry-point'),
+            'compiled entry',
+          ).text(),
+        }
       }
       const baseline = await run(solid)
       const candidate = await run(native)
@@ -77,7 +84,8 @@ test('the parser hook produces the same reactive component bundles as onLoad', a
           timings.push(ms)
         }
       }
-      const median = (times: number[]) => times.sort((a, b) => a - b)[4]!.toFixed(2)
+      const median = (times: number[]) =>
+        required(times.toSorted((a, b) => a - b)[4], 'median measurement').toFixed(2)
       console.log({ generate, workload, size, onLoadMs: median(js), nativeMs: median(rust) })
       if (generate === 'ssr') {
         await app.write(

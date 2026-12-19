@@ -1,13 +1,170 @@
 [fmt]
 printWidth = 110
 tabWidth = 2
+useTabs = false
+endOfLine = "lf"
 semi = false
 singleQuote = true
+jsxSingleQuote = false
+trailingComma = "all"
+arrowParens = "always"
+bracketSpacing = true
 proseWrap = "preserve"
 sortImports = true
+sortPackageJson = true
+# Cargo and Rustfmt own the bridge manifests and their configuration.
+ignorePatterns = ["native/*.toml", "native/Cargo.lock"]
 
 [lint]
 typeAware = true
+typeCheck = true
+
+[lint.rules]
+# Match the Rust limits on arguments, nesting, and function length.
+complexity = ["error", 20]
+max-depth = ["error", 4]
+max-lines-per-function = ["error", { max = 90, skipBlankLines = true, skipComments = true }]
+"@typescript-eslint/max-params" = ["error", { max = 7 }]
+"@typescript-eslint/no-shadow" = "error"
+no-param-reassign = "error"
+no-multi-assign = "error"
+no-loop-func = "error"
+no-nested-ternary = "error"
+no-warning-comments = ["error", { terms = ["todo", "fixme", "xxx"] }]
+"unicorn/no-abusive-eslint-disable" = "error"
+"@typescript-eslint/ban-ts-comment" = "error"
+"bun/format" = "error"
+
+# Require evidence before narrowing an unknown import, array entry, or decoded value.
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-unsafe-argument" = "error"
+"@typescript-eslint/no-unsafe-assignment" = "error"
+"@typescript-eslint/no-unsafe-call" = "error"
+"@typescript-eslint/no-unsafe-member-access" = "error"
+"@typescript-eslint/no-unsafe-return" = "error"
+"@typescript-eslint/no-unsafe-type-assertion" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-unsafe-enum-assignment" = "error"
+"@typescript-eslint/no-unsafe-enum-comparison" = "error"
+"@typescript-eslint/no-non-null-assertion" = "error"
+"@typescript-eslint/no-unnecessary-type-assertion" = "error"
+"@typescript-eslint/no-duplicate-type-constituents" = "error"
+"@typescript-eslint/no-redundant-type-constituents" = "error"
+"@typescript-eslint/switch-exhaustiveness-check" = "error"
+"@typescript-eslint/no-misused-spread" = "error"
+"@typescript-eslint/no-array-delete" = "error"
+"@typescript-eslint/no-for-in-array" = "error"
+"@typescript-eslint/prefer-readonly" = "error"
+"bun/no-cast-to-brand" = "error"
+
+# Keep failures observable through async boundaries and cleanup.
+"@typescript-eslint/await-thenable" = "error"
+"@typescript-eslint/no-floating-promises" = ["error", { ignoreVoid = false }]
+"@typescript-eslint/no-misused-promises" = "error"
+"@typescript-eslint/only-throw-error" = "error"
+"@typescript-eslint/prefer-promise-reject-errors" = "error"
+"@typescript-eslint/require-await" = "error"
+"@typescript-eslint/return-await" = ["error", "in-try-catch"]
+"@typescript-eslint/use-unknown-in-catch-callback-variable" = "error"
+no-async-promise-executor = "error"
+no-promise-executor-return = "error"
+no-unsafe-finally = "error"
+preserve-caught-error = "error"
+"promise/no-multiple-resolved" = "error"
+"promise/no-new-statics" = "error"
+"promise/no-return-in-finally" = "error"
+"promise/valid-params" = "error"
+"unicorn/error-message" = "error"
+"unicorn/throw-new-error" = "error"
+"oxc/missing-throw" = "error"
+"bun/no-unhandled-emitter-errors" = "error"
+
+# Check numerical conversions, comparisons, and control flow.
+eqeqeq = ["error", "always"]
+no-loss-of-precision = "error"
+no-self-compare = "error"
+no-sparse-arrays = "error"
+no-unsafe-optional-chaining = ["error", { disallowArithmeticOperators = true }]
+array-callback-return = "error"
+radix = "error"
+"@typescript-eslint/restrict-plus-operands" = [
+  "error",
+  { allowAny = false, allowBoolean = false, allowNullish = false, allowNumberAndString = false, allowRegExp = false },
+]
+"@typescript-eslint/no-unsafe-unary-minus" = "error"
+"@typescript-eslint/no-base-to-string" = "error"
+"@typescript-eslint/restrict-template-expressions" = "error"
+"oxc/bad-comparison-sequence" = "error"
+"oxc/bad-min-max-func" = "error"
+"oxc/bad-bitwise-operator" = "error"
+"oxc/bad-object-literal-comparison" = "error"
+"oxc/const-comparisons" = "error"
+"oxc/erasing-op" = "error"
+"oxc/misrefactored-assign-op" = "error"
+"oxc/number-arg-out-of-range" = "error"
+
+# Bound side effects and prevent avoidable allocations.
+no-process-exit = "error"
+no-debugger = "error"
+no-eval = "error"
+no-new-func = "error"
+no-extend-native = "error"
+no-restricted-properties = [
+  "error",
+  { object = "process", property = "abort" },
+  { object = "process", property = "chdir" },
+  { object = "Date", property = "now", message = "Use performance.now() for elapsed time." },
+]
+no-restricted-syntax = [
+  "error",
+  { selector = 'AssignmentExpression[left.object.object.name=/^(process|Bun)$/][left.object.property.name="env"]', message = "Pass an environment to the child process instead of mutating the host." },
+  { selector = 'UnaryExpression[operator="delete"][argument.object.object.name=/^(process|Bun)$/][argument.object.property.name="env"]', message = "Omit the key from the child environment." },
+]
+"@typescript-eslint/no-implied-eval" = "error"
+"oxc/no-accumulating-spread" = "error"
+"unicorn/no-array-fill-with-reference-type" = "error"
+"unicorn/no-invalid-fetch-options" = "error"
+"unicorn/no-invalid-remove-event-listener" = "error"
+"unicorn/no-useless-spread" = "error"
+"unicorn/prefer-array-find" = "error"
+"unicorn/prefer-array-flat-map" = "error"
+"unicorn/prefer-array-some" = "error"
+"unicorn/prefer-set-size" = "error"
+"bun/no-eager-native-addon" = "error"
+"bun/no-literal-temp-dir" = "error"
+"bun/prefer-builtin-sleep" = "error"
+"bun/prefer-timeout-signal" = "error"
+
+# Keep type imports separate from the executable module graph.
+"@typescript-eslint/consistent-type-exports" = "error"
+"@typescript-eslint/consistent-type-imports" = ["error", { fixStyle = "inline-type-imports" }]
+"@typescript-eslint/no-import-type-side-effects" = "error"
+"import/no-absolute-path" = "error"
+"import/no-cycle" = "error"
+"import/no-duplicates" = "error"
+"import/no-extraneous-dependencies" = "error"
+"import/no-mutable-exports" = "error"
+"import/no-empty-named-blocks" = "error"
+"import/no-self-import" = "error"
+"unicorn/prefer-node-protocol" = "error"
+"bun/jsx-no-forbidden-nesting" = "error"
+"react/jsx-no-duplicate-props" = "error"
+"react/jsx-no-script-url" = "error"
+
+# An omitted test or an unobserved async assertion can hide a regression.
+"bun:test/no-commented-out-tests" = "error"
+"bun:test/no-disabled-tests" = "error"
+"bun:test/no-conditional-tests" = "error"
+"bun:test/no-focused-tests" = "error"
+"bun:test/no-identical-title" = "error"
+"bun:test/valid-expect" = "error"
+"bun:test/valid-expect-in-promise" = "error"
+"bun:test/warn-todo" = "error"
+
+[[lint.overrides]]
+files = ["src/**/*.ts", "src/**/*.tsx"]
+# The development host emits operational diagnostics on stderr. Callers own stdout.
+rules = { no-console = ["error", { allow = ["error"] }], "bun/no-env-at-module-scope" = "error" }
 
 [test]
 root = "./tests"

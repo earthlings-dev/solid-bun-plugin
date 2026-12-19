@@ -75,12 +75,8 @@ export interface ApplicationLink {
   entry(client: BuildOutput, ids: readonly string[]): Promise<string>
 }
 
-/** Build registrations once for both the standalone dispatcher and the integrated server. */
-export async function buildPair(
-  options: ServerFunctionsOptions,
-  app?: ApplicationLink,
-): Promise<ServerFunctionsBuild> {
-  const { client: entry, minify = false, sourcemap = 'none', conditions = [], ...selection } = options
+/** The two targets supply their own renderer conditions. */
+function additionalConditions(conditions: readonly string[]) {
   if (
     !Array.isArray(conditions) ||
     conditions.some(
@@ -94,22 +90,34 @@ export async function buildPair(
       'setup',
       'Specify only additional export conditions. The paired targets select their own runtime.',
     )
-  const extra = Array.from<string>(conditions)
+  return Array.from<string>(conditions)
+}
+
+/** Compare both reads of every shared script before exposing either application artifact. */
+function sharedSource() {
+  const snapshot = new Map<string, string>()
+  return {
+    observe(file: Source, source: string) {
+      const previous = snapshot.get(file.path)
+      if (previous !== undefined && previous !== source)
+        throw new SolidError('check', 'Shared input changed during the build.', file.filename)
+      snapshot.set(file.path, source)
+    },
+  }
+}
+
+/** Build registrations once for both the standalone dispatcher and the integrated server. */
+export async function buildPair(
+  options: ServerFunctionsOptions,
+  app?: ApplicationLink,
+): Promise<ServerFunctionsBuild> {
+  const { client: entry, minify = false, sourcemap = 'none', conditions = [], ...selection } = options
+  const extra = additionalConditions(conditions)
   const cwd = process.cwd()
   const config = { minify, sourcemap, inputSourcemaps: !!sourcemap && sourcemap !== 'none' }
   const modules = new Map<string, Source & { source: string }>()
   const references = new Map<string, ServerFunctionEntry>()
-  const snapshot = new Map<string, string>()
-  const shared = app
-    ? {
-        observe(file: Source, source: string) {
-          const previous = snapshot.get(file.path)
-          if (previous !== undefined && previous !== source)
-            throw new SolidError('check', 'Shared input changed during the build.', file.filename)
-          snapshot.set(file.path, source)
-        },
-      }
-    : {}
+  const shared = app ? sharedSource() : {}
   const client = await bundle({
     ...config,
     entrypoints: [entry],
@@ -140,7 +148,10 @@ export async function buildPair(
       ),
     ],
   })
-  const manifest = [...references.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const manifest = [...references.values()].sort((a, b) => {
+    if (a.id === b.id) return 0
+    return a.id < b.id ? -1 : 1
+  })
   const ids = manifest.map((fn) => fn.id)
   const pending = new Set(ids)
   const path = './solid-server-functions.mjs'

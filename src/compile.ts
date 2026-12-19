@@ -86,68 +86,98 @@ function applyDirective(
   return result.code
 }
 
-/** Return undefined for unclaimed imports. Runtime errors must reject the import directly. */
-export async function compile(
-  request: FileRequest,
-  settings: Settings,
-  { styles, maps, directives, track }: Stages = {},
-) {
+/** Identify files that must be checked for directives even when another loader handles the script. */
+async function inputFor(request: FileRequest, settings: Settings, { styles, directives, track }: Stages) {
   const selected = await select(request, settings, styles?.filter ?? scripts)
   // A paired browser build must never silently send an unselected directive module to Bun.
-  const inspectOnly =
-    !selected && directives && settings.generate === 'dom' && ordinary(request) && scripts.test(request.path)
-  if (!selected && !inspectOnly) return
+  if (
+    !selected &&
+    !(directives && settings.generate === 'dom' && ordinary(request) && scripts.test(request.path))
+  )
+    return
   const file = selected ?? { path: request.path, filename: basename(request.path) }
   if (track && jsx.test(file.path)) await track(file.path)
   const source = await read(file)
   if (selected) directives?.observe?.(selected, source)
   const loader = file.path.endsWith('.jsx') || file.path.endsWith('.js') ? 'js' : 'ts'
-  const original = selected && directives?.observe ? ({ contents: source, loader } as const) : undefined
+  return { file, source, selected, loader } as const
+}
+
+type Binding = Awaited<ReturnType<typeof compiler>>
+
+/** Compile the selected component after removing the private bodies of client references. */
+function lowerComponent(
+  binding: Binding,
+  file: Source,
+  source: string,
+  loader: 'js' | 'ts',
+  settings: Settings,
+  { styles, maps }: Stages,
+  transformed?: string,
+) {
+  const { generate, hydratable, dev } = settings
+  const { transform, transformDirectives, transformRefresh } = binding
+  let contents = transformed ?? source
+  if (settings.refresh) {
+    contents = transformRefresh(contents, {
+      filename: file.filename,
+      bundler: 'vite',
+      importSource: 'solid-js/refresh',
+    }).code
+  }
+  // A map back to the original directive module could put private source inside a public proxy.
+  const sourceMap = !!maps && transformed === undefined
+  const { code, css, map } = transform(contents, {
+    filename: file.filename,
+    generate,
+    hydratable,
+    dev,
+    sourceMap,
+    moduleName: '@solidjs/web',
+  })
+  if (typeof code !== 'string') throw new TypeError('The Solid compiler returned no module text.')
+  contents = code
+  if (settings.refresh) contents = adaptRefresh(contents, loader)
+  if (styles) {
+    // The directive parser only accepts JavaScript and TypeScript. Check TSRX after its frontend.
+    if (mayHaveDirective(contents)) applyDirective(transformDirectives, file, contents, generate, undefined)
+    if (typeof css !== 'string') throw new Error('Missing TSRX stylesheet output.')
+    if (css) contents = styles.link(file.path, contents, css)
+  }
+  if (sourceMap) contents = withMap(contents, map, file)
+  return { contents, loader } as const
+}
+
+/** Return undefined for unclaimed imports. Runtime errors must reject the import directly. */
+export async function compile(request: FileRequest, settings: Settings, stages: Stages = {}) {
+  const input = await inputFor(request, settings, stages)
+  if (!input) return
+  const { file, source, selected, loader } = input
+  const { directives, styles } = stages
   const lower = !!selected && (!!styles || jsx.test(file.path))
   const checkDirective = !styles && mayHaveDirective(source)
+  const original = selected && directives?.observe ? ({ contents: source, loader } as const) : undefined
   if (!lower && !checkDirective) return original
-  const { generate, hydratable, dev } = settings
-  const { transform, transformDirectives, transformRefresh } = await compiler()
+  const binding = await compiler()
   try {
     const transformed = checkDirective
-      ? applyDirective(transformDirectives, file, source, generate, inspectOnly ? 'outside' : directives)
+      ? applyDirective(
+          binding.transformDirectives,
+          file,
+          source,
+          settings.generate,
+          selected ? directives : 'outside',
+        )
       : undefined
     if (!lower) return transformed === undefined ? original : ({ contents: transformed, loader } as const)
-    let contents = transformed ?? source
-    if (settings.refresh) {
-      contents = transformRefresh(contents, {
-        filename: file.filename,
-        bundler: 'vite',
-        importSource: 'solid-js/refresh',
-      }).code
-    }
-    // A map back to the original directive module could put private source inside a public proxy.
-    const sourceMap = !!maps && transformed === undefined
-    const { code, css, map } = transform(contents, {
-      filename: file.filename,
-      generate,
-      hydratable,
-      dev,
-      sourceMap,
-      moduleName: '@solidjs/web',
-    })
-    if (typeof code !== 'string') throw new TypeError('The Solid compiler returned no module text.')
-    contents = code
-    if (settings.refresh) contents = adaptRefresh(contents, loader)
-    if (styles) {
-      // The directive parser only accepts JavaScript and TypeScript. Check TSRX after its frontend.
-      if (mayHaveDirective(contents)) applyDirective(transformDirectives, file, contents, generate, undefined)
-      if (typeof css !== 'string') throw new Error('Missing TSRX stylesheet output.')
-      if (css) contents = styles.link(file.path, contents, css)
-    }
-    if (sourceMap) contents = withMap(contents, map, file)
-    return { contents, loader } as const
+    return lowerComponent(binding, file, source, loader, settings, stages, transformed)
   } catch (cause) {
     if (cause instanceof SolidError) throw cause
     // Refresh adds declarations before JSX. Recover authored coordinates when the JSX pass failed.
     if (settings.refresh) {
       try {
-        transform(source, { filename: file.filename, generate, hydratable, dev })
+        const { generate, hydratable, dev } = settings
+        binding.transform(source, { filename: file.filename, generate, hydratable, dev })
       } catch (authored) {
         throw new SolidError('transform', detail(authored), file.filename, authored)
       }

@@ -22,7 +22,7 @@ Both compilation paths use Solid's native compiler. The difference is where the 
 
 ## Build and use the addon
 
-On the Linux x64 reference host, use a Rust toolchain compatible with the pinned dependencies and run `bun run build:native` in the checkout. Cargo builds the release library from [the locked crate](../native/Cargo.toml). The build copies it to `native/solid.node`. The package ships Rust source and the lockfile. It does not install a platform binary or build one on import.
+On the Linux x64 reference host, use Rust 1.100 or newer and run `bun run build:native` in the checkout. Cargo builds the release library from [the locked crate](../native/Cargo.toml) using edition 2024 and resolver 3. The build copies it to `native/solid.node`. The package ships Rust source, the lockfile, and the public tool configuration. It does not install a platform binary or build one on import. Rebuild an older local addon before using this factory. The binding accepts the renderer names `dom` and `ssr`.
 
 ```ts
 import { solidNative } from "@earthlings/solid-bun-plugin/native"
@@ -45,6 +45,26 @@ The second argument identifies the built addon relative to the factory's working
 | Running TSX directly | Use [the runtime preload](runtime.md). Bun's parser hook belongs to the bundler. |
 
 The [TypeScript factory](../src/native.ts) supplies compiler settings as a per-build Node-API external. [The Rust implementation](../native/src/lib.rs) borrows the immutable settings, checks physical root membership and loader kind, and passes selected source to the compiler. A typed text import stays text. The Bun SDK owns the output buffer release callback. An invalid component must stop compilation. Ordinary JS and TS continue through the shared directive checks.
+
+## Check the native bridge
+
+From the checkout root, use the ordinary Cargo commands below. The formatter uses nightly options for imports and layout. Compilation uses stable Rust. The last command requires [Cargo-deny](https://embarkstudios.github.io/cargo-deny/).
+
+```sh
+cargo +nightly fmt --manifest-path native/Cargo.toml
+cargo clippy --manifest-path native/Cargo.toml --locked --release --all-targets -- -D warnings
+cargo test --manifest-path native/Cargo.toml --all-targets --all-features
+cargo test --manifest-path native/Cargo.toml --doc
+cargo deny --manifest-path native/Cargo.toml check
+```
+
+Cargo emits a `cdylib` for Bun and an `rlib` for Rustdoc. The example checks that parser threads can safely share a build's settings. Rustdoc runs outside Bun, so the test dependency enables `napi`'s `dyn-symbols` feature. The release addon keeps its existing Node-API feature selection. The JavaScript factory needs only the `.node` file built from the shared library.
+
+The crate denies unsafe code. Bun's SDK exposes the Node-API external through an unsafe pointer conversion. The parser callback permits that single read and borrows the validated settings for the duration of the callback. The Node-API macros generate their registration code separately. The `configure` entry has one generated Rust caller because the JavaScript factory invokes it through Node-API.
+
+The [Clippy configuration](../native/clippy.toml) records duplicate crate names by upstream owner. Bun's macro depends on Node-API 2 while the bridge uses Node-API 3. The two families bring their own derive, conversion, constructor, and loading dependencies. Solid's HTML dependencies and Oxc use different `phf` versions, and the procedural macros use different `syn` versions. Revisit the list with `cargo tree --manifest-path native/Cargo.toml --target all --duplicates` when updating either side.
+
+The [source policy](../native/deny.toml) permits crates.io and the public Solid repository. Git dependencies require a revision. The Rust compiler crate declares version `0.0.0` at the selected commit. Cargo checks that version as well as the exact Git revision. The JavaScript binding has its own npm version.
 
 ## Interpret the benchmark
 

@@ -17,7 +17,7 @@ function directory(): Directory {
 
 function segment(name: string) {
   const parameter = /^\[(\.\.\.)?([a-zA-Z_]\w*)\]$/.exec(name)
-  if (parameter) return (parameter[1] ? '*' : ':') + parameter[2]
+  if (parameter?.[2]) return (parameter[1] ? '*' : ':') + parameter[2]
   if (!/^[\w-]+$/.test(name)) throw new SolidError('check', 'Unsupported route segment ' + name)
   return name
 }
@@ -36,12 +36,14 @@ export function pageModules(root: string): BunPlugin {
     let current = tree
     for (const part of parts) {
       const key = segment(part)
-      if (!current.children.has(key)) {
+      let child = current.children.get(key)
+      if (!child) {
         if (/^[:*]/.test(key) && Array.from(current.children.keys()).some((name) => name[0] === key[0]))
           throw new SolidError('check', 'Ambiguous route ' + file)
-        current.children.set(key, directory())
+        child = directory()
+        current.children.set(key, child)
       }
-      current = current.children.get(key)!
+      current = child
     }
     const slot = layout ? 'layout' : 'page'
     if (current[slot]) throw new SolidError('check', 'Duplicate route ' + file)
@@ -58,7 +60,7 @@ export function pageModules(root: string): BunPlugin {
       const sidecar = dir.page.replace(/\.[jt]sx$/, '.route.ts')
       let extra = ''
       if (configFiles.has(sidecar)) {
-        const alias = 'config' + config.length
+        const alias = `config${config.length}`
         config.push(`import ${alias} from ${JSON.stringify('./' + sidecar)}`)
         extra = `...${alias},`
       }

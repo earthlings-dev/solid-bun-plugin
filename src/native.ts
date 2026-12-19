@@ -11,10 +11,19 @@ interface Binding {
   configure(
     roots: readonly string[],
     cwd: string,
-    server: boolean,
+    generate: SolidOptions['generate'],
     hydratable: boolean,
     dev: boolean,
   ): unknown
+}
+
+function isBinding(module: unknown): module is Binding {
+  return (
+    typeof module === 'object' &&
+    module !== null &&
+    'configure' in module &&
+    typeof module.configure === 'function'
+  )
 }
 
 /** Compile regular source-root JSX and TSX on Linux x64. Supply the compiled .node path explicitly. */
@@ -29,11 +38,13 @@ export function solidNative(options: SolidOptions, addon: string): BunPlugin {
       if (!build.config.entrypoints || mapsEnabled(build.config))
         throw new SolidError('setup', 'Use solid() for HTML development or composed maps.')
       const setup = scripts.setup(build)
-      const napiModule = require(Bun.resolveSync(addon, settings.cwd)) as Binding
+      const napiModule: unknown = require(Bun.resolveSync(addon, settings.cwd))
+      if (!isBinding(napiModule))
+        throw new SolidError('binding', 'Expected a Solid compiler addon with configure().')
       const external = napiModule.configure(
         settings.sourceRoots,
         settings.cwd,
-        settings.generate === 'ssr',
+        settings.generate,
         settings.hydratable,
         settings.dev,
       )

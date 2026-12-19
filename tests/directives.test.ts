@@ -2,9 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { solid } from '@earthlings/solid-bun-plugin'
 import { buildServerFunctions } from '@earthlings/solid-bun-plugin/server-functions'
-import type { handleServerFunctionRequest } from '@solidjs/web/server-functions/server'
 
-import { execute, project } from './project'
+import { execute, project, sourceMap } from './project'
 
 test('a selected server directive fails a standalone build while ordinary strings reach the next loader', async () => {
   await using app = await project()
@@ -63,9 +62,9 @@ test('the client receives proxies and maps without function bodies or private de
     `export {read as left} from './left/actions'
     export {read as right,Book} from './right/actions'`,
   )
-  const client = app.path('client.ts')
+  const entryPoint = app.path('client.ts')
   const build = (minify: boolean) =>
-    buildServerFunctions({ client, minify, sourceRoots: [app.dir], sourcemap: 'linked' })
+    buildServerFunctions({ client: entryPoint, minify, sourceRoots: [app.dir], sourcemap: 'linked' })
   const pair = await build(true)
   const plain = await build(false)
   expect(pair.manifest).toEqual(plain.manifest)
@@ -81,13 +80,14 @@ test('the client receives proxies and maps without function bodies or private de
       expect(text).not.toContain('private-suffix')
       expect(text).not.toContain(process.cwd())
       if (output.kind === 'sourcemap') {
-        const map = (await output.json()) as { sources: string[] }
-        expect(map.sources.some((name) => name.endsWith('store.ts'))).toBe(false)
+        const map = await sourceMap(output)
+        expect(map.sources.some((name) => name?.endsWith('store.ts'))).toBe(false)
       }
     }
-    const dispatch = (await execute(server)) as typeof handleServerFunctionRequest
+    const dispatch = await execute(server)
+    if (typeof dispatch !== 'function') throw new TypeError('Expected a callable server handler.')
     for (const { id, file } of manifest) {
-      const reply = await dispatch(
+      const reply: unknown = await Reflect.apply(dispatch, undefined, [
         new Request('http://localhost/_server/data/' + encodeURIComponent(id), {
           method: 'POST',
           headers: {
@@ -97,7 +97,8 @@ test('the client receives proxies and maps without function bodies or private de
           },
           body: '[]',
         }),
-      )
+      ])
+      if (!(reply instanceof Response)) throw new TypeError('Expected an HTTP response.')
       expect(reply.status).toBe(200)
       const body = await reply.text()
       expect(body).toContain('private-store-value')

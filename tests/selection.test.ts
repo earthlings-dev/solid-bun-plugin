@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { symlink } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { solid, SolidError, type SolidOptions } from '../src'
+import { solid, SolidError } from '../src'
 import { configure } from '../src/options'
 import { select } from '../src/selection'
 import { project } from './project'
@@ -107,7 +107,10 @@ test('invalid JavaScript options fail before plugin registration', () => {
       value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length
         ? { ...options, ...value }
         : value
-    expect(() => solid(input as SolidOptions)).toThrow(SolidError)
+    // Exercise the same unchecked call a JavaScript consumer can make.
+    expect(() => {
+      Reflect.apply(solid, undefined, [input])
+    }).toThrow(SolidError)
   }
 })
 

@@ -5,7 +5,7 @@ import { buildApplication, loadApplication } from '@earthlings/solid-bun-plugin/
 import { ApplicationHost } from '@earthlings/solid-bun-plugin/revisions'
 import { serveApplication } from '@earthlings/solid-bun-plugin/server'
 
-import { project } from './project'
+import { project, required } from './project'
 
 type Project = Awaited<ReturnType<typeof project>>
 
@@ -61,15 +61,19 @@ test('the shell precedes data, concurrent requests keep their headers, and disco
   const [left, right] = await Promise.all([request('left'), request('right', { signal: abort.signal })])
   expect(left.headers.get('x-page')).toBe('left')
   expect(right.headers.get('x-page')).toBe('right')
-  const reader = left.body!.getReader()
+  const reader = required(left.body, 'streaming page').getReader()
   const first = new TextDecoder().decode((await reader.read()).value)
   expect(first).toContain('Waiting')
   expect(first).not.toContain('released-left')
-  const state = async () => (await (await request('api/state?id=right')).json()) as boolean
+  const state = async () => {
+    const disposed: unknown = await (await request('api/state?id=right')).json()
+    if (typeof disposed !== 'boolean') throw new TypeError('Expected a boolean disposal state.')
+    return disposed
+  }
   expect(await state()).toBe(false)
   abort.abort()
-  const deadline = Date.now() + 1500
-  while (!(await state()) && Date.now() < deadline) await Bun.sleep(10)
+  const deadline = performance.now() + 1500
+  while (!(await state()) && performance.now() < deadline) await Bun.sleep(10)
   expect(await state()).toBe(true)
   await request('api/release?id=left', { method: 'POST' })
   let rest = ''
@@ -114,12 +118,12 @@ test('only the browser artifact set is public and each route uses its emitted en
   const get = async (path: string) => host.fetch(new Request(new URL(path, 'http://localhost/')))
   const seats = await (await get('seats')).text()
   const home = await (await get('/')).text()
-  expect(seats).toContain(pair.assets.scripts[0]!)
+  expect(seats).toContain(required(pair.assets.scripts[0], 'entry script'))
   expect(seats).toContain('rel="modulepreload"')
   expect(seats.match(/rel="stylesheet"/g)).toHaveLength(2)
   expect(home.match(/rel="stylesheet"/g)).toHaveLength(1)
   for (const file of pair.client.outputs) {
-    const path = file.path.split('/').at(-1)!
+    const path = required(file.path.split('/').at(-1), 'asset name')
     const response = await get('assets/' + path)
     expect(response.status).toBe(file.kind === 'sourcemap' ? 404 : 200)
     const text = await file.text()
@@ -165,7 +169,7 @@ test('denied requests leave the operation counter unchanged', async () => {
   )
   const page = await build(app)
   await host.replace(page)
-  const id = page.manifest[0]!.id
+  const id = required(page.manifest[0], 'private operation').id
   const denied = await call(host, id)
   expect(denied.status).toBe(403)
   await denied.body?.cancel()
@@ -189,8 +193,7 @@ test('nested pages share layouts and competing route definitions fail the build'
   )
   await app.write('src/pages/events/index.tsx', 'export default function Events(){return <h2>All dates</h2>}')
   const host = await loadApplication(await buildApplication(options))
-  const page = async (path: string) =>
-    await (await host.fetch(new Request('http://localhost/' + path))).text()
+  const page = async (path: string) => (await host.fetch(new Request('http://localhost/' + path))).text()
   expect(await page('events')).toContain('All dates')
   const event = await page('events/314')
   expect(event).toContain('Schedule')
@@ -203,19 +206,22 @@ test('retirement disconnects a live query so its graph can drain', async () => {
   await using app = await project()
   await app.copyExample()
   await using host = new ApplicationHost()
-  const build = await buildApplication(office(app))
-  await host.replace(build)
-  const id = build.manifest.find((entry) => entry.name === 'watchSeats')!.id
+  const officeBuild = await buildApplication(office(app))
+  await host.replace(officeBuild)
+  const id = required(
+    officeBuild.manifest.find((entry) => entry.name === 'watchSeats'),
+    'watchSeats',
+  ).id
   const request = new Request('http://localhost/_server/live/' + encodeURIComponent(id), {
     headers: { origin: 'http://localhost', 'X-Server-Function-Format': '8' },
   })
   const response = await host.fetch(request)
-  const reader = response.body!.getReader()
+  const reader = required(response.body, 'live query stream').getReader()
   try {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('text/event-stream')
     expect((await reader.read()).done).toBe(false)
-    const { drained } = await host.replace(build)
+    const { drained } = await host.replace(officeBuild)
     const readToEnd = async () => {
       for (;;) if ((await reader.read()).done) return
     }
@@ -244,10 +250,10 @@ test('retiring a graph stops its listener after the last reader cancels', async 
   )
   await host.replace(one)
   const response = await host.fetch(new Request('http://localhost/api/resource'))
-  const url = response.headers.get('x-owned')!
+  const url = required(response.headers.get('x-owned'), 'graph listener URL')
   const next = await host.replace(await candidate(app, 'new'))
   expect(await (await fetch(url, { keepalive: false })).text()).toBe('live')
-  await response.body!.cancel()
+  await required(response.body, 'resource stream').cancel()
   await next.drained
   await expect(fetch(url, { keepalive: false })).rejects.toThrow()
 })
@@ -310,7 +316,9 @@ test('a closing host waits for the pending initializer without publishing its ha
   try {
     await started.promise
     await expect(host.replace(active)).rejects.toThrow('busy')
-    expect(await (await call(host, active.manifest[0]!.id)).text()).toContain('active')
+    expect(await (await call(host, required(active.manifest[0], 'active operation').id)).text()).toContain(
+      'active',
+    )
     const closing = host.close()
     expect(host.close()).toBe(closing)
     expect((await host.fetch(new Request('http://localhost/'))).status).toBe(503)
@@ -327,7 +335,7 @@ test('failed and removed registrations cannot affect another revision', async ()
   await using app = await project()
   await using host = new ApplicationHost()
   const a = await candidate(app, 'first')
-  const id = a.manifest[0]!.id
+  const id = required(a.manifest[0], 'first operation').id
   await host.replace(a)
   expect(await (await call(host, id)).text()).toContain('first')
   const b = await candidate(app, 'failed', `start(){throw new Error('failed candidate')}`)

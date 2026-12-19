@@ -1,11 +1,14 @@
 /** Build both sides from one checkout and serve them only after both builds succeed. */
 import { solid } from '@earthlings/solid-bun-plugin'
 
+import { loadHandler } from './handler'
+
 const router = Bun.argv.includes('--router')
 
 async function bundle(generate: 'dom' | 'ssr') {
   const client = generate === 'dom'
-  const entry = client ? (router ? 'router' : 'hydrate') : router ? 'routes' : 'server'
+  const entries = router ? { dom: 'router', ssr: 'routes' } : { dom: 'hydrate', ssr: 'server' }
+  const entry = entries[generate]
   const result = await Bun.build({
     entrypoints: [`./src/${entry}.tsx`],
     target: client ? 'browser' : 'bun',
@@ -21,7 +24,7 @@ async function bundle(generate: 'dom' | 'ssr') {
 }
 
 const [html, client] = await Promise.all([bundle('ssr'), bundle('dom')])
-const { seatPage } = (await import(html.path)) as typeof import('./src/routes')
+const seatPage = await loadHandler(html.path, 'seatPage')
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: Number(process.env['PORT'] ?? 3000),

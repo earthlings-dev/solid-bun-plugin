@@ -51,6 +51,14 @@ async function office(open: () => Promise<View>, url: string) {
 /** The same HTTP host must work across direct page requests and subsequent browser navigation. */
 export function scenarios(open: () => Promise<View>) {
   formats(open)
+  hydration(open)
+  streaming(open)
+  development(open)
+  deployments(open)
+  applicationHosts(open)
+}
+
+function hydration(open: () => Promise<View>) {
   test('a hot edit waits for Solid to release the pending hydration boundary', async () => {
     await using app = await project()
     await app.copyExample()
@@ -125,7 +133,9 @@ export function scenarios(open: () => Promise<View>) {
       expect(view.errors).toEqual([])
     }
   })
+}
 
+function streaming(open: () => Promise<View>) {
   test('the standalone dispatcher shares inventory across sessions and reports exhaustion', async () => {
     await using app = await project()
     await app.copyExample()
@@ -191,6 +201,9 @@ export function scenarios(open: () => Promise<View>) {
     expect(await view.read('document.querySelector("#waiting")===null')).toBe(true)
     expect(view.errors).toEqual([])
   })
+}
+
+function development(open: () => Promise<View>) {
   test('a running application tracks added, edited, renamed, and removed pages', async () => {
     await using app = await project()
     await app.copyExample()
@@ -227,8 +240,9 @@ export function scenarios(open: () => Promise<View>) {
       await next(() => app.write(path, component))
       await checkPage('extra', 'Special')
       await app.write(path, 'export default function Extra(){ return <h1> }')
-      const deadline = Date.now() + 3000
-      while (!server.logs().includes('Solid rebuild failed') && Date.now() < deadline) await Bun.sleep(20)
+      const deadline = performance.now() + 3000
+      while (!server.logs().includes('Solid rebuild failed') && performance.now() < deadline)
+        await Bun.sleep(20)
       expect(server.logs()).toContain('Solid rebuild failed')
       expect(await (await fetch(server.url + 'extra')).text()).toContain('Special')
       expect(await view.read('window.homeLayout===document.querySelector("nav")')).toBe(true)
@@ -260,7 +274,7 @@ export function scenarios(open: () => Promise<View>) {
     const path = 'src/SeatPicker.tsx'
     const source = await Bun.file(app.path(path)).text()
     for (let i = 0; i < 10; i++) {
-      await app.write(path, source.replace('Reserve', 'Book ' + i))
+      await app.write(path, source.replace('Reserve', `Book ${i}`))
       const label = 'document.querySelector("button")?.textContent'
       await until(view, label, `Book ${i} · 2 left`)
       await view.click('button')
@@ -270,6 +284,9 @@ export function scenarios(open: () => Promise<View>) {
     }
     expect(view.errors).toEqual([])
   }, 20000)
+}
+
+function deployments(open: () => Promise<View>) {
   for (const mode of ['jit', 'aot']) {
     test(`the ${mode} executable serves the application without its checkout`, async () => {
       await using app = await project()
@@ -307,6 +324,9 @@ export function scenarios(open: () => Promise<View>) {
       }
     }, 30000)
   }
+}
+
+function applicationHosts(open: () => Promise<View>) {
   test('Bake hydrates the server page and delivers an edited component', async () => {
     await using app = await project()
     await app.copyExample()

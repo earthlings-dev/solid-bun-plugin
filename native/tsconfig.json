@@ -1,1 +1,1 @@
-{"extends": "../tsconfig.json","include":["bridge.test.ts"]}
+{ "extends": "../tsconfig.json", "include": ["bridge.test.ts"] }

@@ -41,6 +41,7 @@ async function styledPage(entry: string, plugin: BunPlugin, markup = '') {
 }
 
 export function formats(open: () => Promise<View>) {
+  reactivePrograms(open)
   test('TSRX scopes styles to the component and updates them after a style-only rebuild', async () => {
     await using app = await project()
     const label = (weight: number) => `export function SeatStatus(props: { left: number }) @{
@@ -75,7 +76,9 @@ export function formats(open: () => Promise<View>) {
     expect(await weight('body > .seat')).toBe('400')
     expect(view.errors).toEqual([])
   })
+}
 
+function reactivePrograms(open: () => Promise<View>) {
   test.each([false, true])(
     'ReactiveScript uses dependency styles and live state with hydratable set to %s',
     async (hydratable) => {

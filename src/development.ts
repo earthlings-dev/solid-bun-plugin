@@ -5,6 +5,44 @@ import { relative, resolve } from 'node:path'
 import { type ApplicationOptions, buildRevision } from './application'
 import { ApplicationHost } from './revisions'
 
+/** New connections receive the current revision even if they missed the activation event. */
+function revisionEvents() {
+  const clients = new Set<ReadableStreamDefaultController<Uint8Array>>()
+  let current = ''
+  function publish(client: ReadableStreamDefaultController<Uint8Array>) {
+    client.enqueue(new TextEncoder().encode(`data: ${current}\n\n`))
+  }
+  return {
+    get active() {
+      return current.length > 0
+    },
+    activate(id: string) {
+      current = id
+      for (const client of clients) publish(client)
+    },
+    subscribe() {
+      let client: ReadableStreamDefaultController<Uint8Array>
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            client = controller
+            clients.add(client)
+            publish(client)
+          },
+          cancel() {
+            clients.delete(client)
+          },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' } },
+      )
+    },
+    close() {
+      for (const client of clients) client.close()
+      clients.clear()
+    },
+  }
+}
+
 /** Start a loopback development server. Dispose it to stop observing inputs and drain the current revision. */
 export async function develop(options: ApplicationOptions, port = 3000) {
   const host = new ApplicationHost()
@@ -16,14 +54,10 @@ export async function develop(options: ApplicationOptions, port = 3000) {
     ),
   ]
   const watchers: FSWatcher[] = []
-  const clients = new Set<ReadableStreamDefaultController<Uint8Array>>()
-  let current = ''
+  const events = revisionEvents()
   let dirty = true
   let stopped = false
   let pending: Promise<void> | undefined
-  function publish(client: ReadableStreamDefaultController<Uint8Array>) {
-    client.enqueue(new TextEncoder().encode(`data: ${current}\n\n`))
-  }
   async function rebuild() {
     while (dirty && !stopped) {
       dirty = false
@@ -32,11 +66,10 @@ export async function develop(options: ApplicationOptions, port = 3000) {
         const build = await buildRevision(options, id)
         if (stopped || dirty) continue
         const { revision } = await host.replace(build)
-        current = id
-        for (const client of clients) publish(client)
+        events.activate(id)
         console.error('Activated Solid revision', revision)
       } catch (error) {
-        if (!current && !dirty) throw error
+        if (!events.active && !dirty) throw error
         console.error('Solid rebuild failed. The previous revision remains active.', error)
       }
     }
@@ -54,8 +87,7 @@ export async function develop(options: ApplicationOptions, port = 3000) {
   async function stop() {
     stopped = true
     for (const watcher of watchers) watcher.close()
-    for (const client of clients) client.close()
-    clients.clear()
+    events.close()
     try {
       await pending
     } finally {
@@ -78,20 +110,7 @@ export async function develop(options: ApplicationOptions, port = 3000) {
       routes: {
         '/_solid/updates'(request, listener) {
           listener.timeout(request, 0)
-          let client: ReadableStreamDefaultController<Uint8Array>
-          return new Response(
-            new ReadableStream<Uint8Array>({
-              start(controller) {
-                client = controller
-                clients.add(client)
-                publish(client)
-              },
-              cancel() {
-                clients.delete(client)
-              },
-            }),
-            { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' } },
-          )
+          return events.subscribe()
         },
       },
       fetch(request, listener) {

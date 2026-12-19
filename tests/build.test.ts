@@ -175,7 +175,7 @@ test('concurrent router builds select both runtime branches and transitive JSX i
       metafile: true,
       throw: false,
     })
-    if (!result.success) throw new AggregateError(result.logs)
+    if (!result.success) throw new AggregateError(result.logs, 'Router compilation failed.')
     const paths = Object.keys(result.metafile?.inputs ?? {}).map((path) =>
       path.replaceAll('\\', '/').split('node_modules/').at(-1),
     )

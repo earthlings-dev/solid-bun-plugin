@@ -14,14 +14,14 @@ export interface View extends AsyncDisposable {
 }
 
 export async function until(view: View, expression: string, expected: unknown = true) {
-  const end = Date.now() + 2500
+  const end = performance.now() + 2500
   let value: unknown
   do {
     value = await view.read(expression)
     if (value === expected) return
     if (view.errors.length) throw new Error(view.errors.join('\n'))
     await Bun.sleep(20)
-  } while (Date.now() < end)
+  } while (performance.now() < end)
   expect({ expression, value, body: await view.read('document.body.innerText') }).toMatchObject({
     expression,
     value: expected,

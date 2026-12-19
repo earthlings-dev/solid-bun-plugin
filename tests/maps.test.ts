@@ -1,12 +1,12 @@
 /** Trace an executable expression through the final bundle. A filename alone can name generated JSX. */
 import { expect, test } from 'bun:test'
-import { SourceMap, type SourceMapPayload } from 'node:module'
+import { SourceMap } from 'node:module'
 
 import { solid } from '@earthlings/solid-bun-plugin'
 import { reactiveScript } from '@earthlings/solid-bun-plugin/reactivescript'
 import { tsrx } from '@earthlings/solid-bun-plugin/tsrx'
 
-import { execute, project } from './project'
+import { execute, project, sourceMap } from './project'
 
 const marker = 'missingSeat'
 
@@ -48,7 +48,7 @@ export default component App() {
     })
     const entry = result.outputs.find((file) => file.kind === 'entry-point' && file.path.endsWith('.js'))
     if (!entry?.sourcemap) throw new Error('Missing ReactiveScript map.')
-    const payload = (await entry.sourcemap.json()) as SourceMapPayload
+    const payload = await sourceMap(entry.sourcemap)
     expect(payload.sourcesContent).toContain(source)
     expect(payload.sourcesContent).toContain(child)
     expect(JSON.stringify(payload)).not.toContain(process.cwd())
@@ -91,7 +91,7 @@ test('a thrown server render resolves through the minified bundle to the origina
   if (!(error instanceof TypeError)) throw new Error('Expected the missing seat to fail at render time.')
   const frame = error.stack?.match(/blob:[^ \n)]+:(\d+):(\d+)/)
   if (!frame) throw new Error(error.stack)
-  const payload = (await result.outputs.find((file) => file.kind === 'sourcemap')?.json()) as SourceMapPayload
+  const payload = await sourceMap(result.outputs.find((file) => file.kind === 'sourcemap'))
   const mapped = new SourceMap(payload).findEntry(Number(frame[1]) - 1, Number(frame[2]) - 1)
   // JavaScriptCore reports the failed property access on seat, before it can call toUpperCase.
   expect(mapped).toMatchObject({ originalLine: 4, originalColumn: source.split('\n')[4]?.indexOf('seat!') })
@@ -107,7 +107,7 @@ test('disabling input maps keeps the generated source and emits no inline compil
     sourcemap: 'linked',
     plugins: [solid({ generate: 'dom', sourceRoots: [app.dir] })],
   })
-  const map = (await output.outputs.find((file) => file.kind === 'sourcemap')?.json()) as SourceMapPayload
+  const map = await sourceMap(output.outputs.find((file) => file.kind === 'sourcemap'))
   expect(map.sourcesContent).not.toContain(source)
   expect(map.sourcesContent.some((value) => value?.includes('sourceMappingURL=data:'))).toBe(false)
 })
@@ -144,7 +144,7 @@ for (const extension of ['tsx', 'jsx', 'tsrx']) {
         const index = output.indexOf(marker)
         expect(index).toBeGreaterThan(0)
         const rows = output.slice(0, index).split('\n')
-        const payload = (await entry.sourcemap.json()) as SourceMapPayload
+        const payload = await sourceMap(entry.sourcemap)
         const map = new SourceMap(payload)
         const point = map.findEntry(rows.length - 1, rows.at(-1)?.length ?? 0)
         expect(payload.sourcesContent).toContain(source)

@@ -39,11 +39,8 @@ export function report(error: unknown, html = false): PluginMessages {
   // Bun's HTML overlay reads line zero as an absent location. A file alone corrupts the next field.
   const point = error.phase === 'transform' && error.message.match(/\(([1-9]\d*):(\d+)\)$/)
   const file = error.file
-  const location =
-    file && point
-      ? { file, line: Number(point[1]), column: Number(point[2]) }
-      : file && !html
-        ? { file }
-        : null
+  let location = null
+  if (file && point) location = { file, line: Number(point[1]), column: Number(point[2]) }
+  else if (file && !html) location = { file }
   return { errors: [{ text: error.message, location }] }
 }

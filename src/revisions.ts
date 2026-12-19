@@ -4,10 +4,12 @@
  * globalThis binding so a failed candidate cannot change an active function's implementation.
  */
 import type { ApplicationBuild } from './application'
+import { applicationHandler } from './entry'
 import type { ApplicationHandler } from './server'
 
 function registryScope() {
-  const local = Object.create(null) as Record<PropertyKey, unknown>
+  const local: Record<PropertyKey, unknown> = {}
+  Object.setPrototypeOf(local, null)
   const scope = new Proxy(local, {
     get(target, key) {
       if (typeof key === 'symbol' || Object.hasOwn(target, key)) return target[key]
@@ -36,20 +38,18 @@ class Revision {
   private readonly live = new Set<AbortController>()
 
   constructor(
-    private graph: Bun.ModuleGraph,
-    private app: ApplicationHandler,
+    private readonly graph: Bun.ModuleGraph,
+    private readonly app: ApplicationHandler,
   ) {}
   static async load(build: ApplicationBuild) {
     const scope = registryScope()
     const graph = new Bun.ModuleGraph({ globals: { globalThis: scope } })
     const url = URL.createObjectURL(build.entry)
     try {
-      const loaded = await graph.import<{ default: ApplicationHandler }>(url)
-      if (typeof loaded.default?.fetch !== 'function')
-        throw new Error('The candidate has no request handler.')
+      const loaded = applicationHandler(await graph.import(url))
       if (build.manifest.length && !Object.hasOwn(scope, Symbol.for('solid.ServerFunctionRegistrations')))
         throw new Error('Solid did not initialize a revision-local registry.')
-      return new Revision(graph, loaded.default)
+      return new Revision(graph, loaded)
     } catch (error) {
       graph.dispose()
       throw error
@@ -96,11 +96,12 @@ class Revision {
         status: response.status,
         statusText: response.statusText,
       }
-      if (!response.body) {
+      const stream = response.body
+      if (!stream) {
         release()
         return new Response(null, init)
       }
-      const reader = graph.run(() => response.body!.getReader())
+      const reader = graph.run(() => stream.getReader())
       // A returned Response can still own work. Drain one chunk per pull in the original context.
       let cancelling = false
       const body = new ReadableStream<Uint8Array>({
@@ -141,7 +142,7 @@ export class ApplicationHost implements AsyncDisposable {
   private current: Revision | undefined
   private revision = 0
   private candidate: Promise<Revision> | undefined
-  private drains = new Set<Promise<void>>()
+  private readonly drains = new Set<Promise<void>>()
   private closing: Promise<void> | undefined
 
   /** Pass this handler to Bun.serve. New requests see either the old or the fully initialized application. */
@@ -162,7 +163,8 @@ export class ApplicationHost implements AsyncDisposable {
       this.current = next
       const drained = previous?.retire() ?? Promise.resolve()
       this.drains.add(drained)
-      void drained.then(() => this.drains.delete(drained))
+      const released = () => this.drains.delete(drained)
+      drained.then(released, released)
       return { revision: ++this.revision, drained }
     } finally {
       this.candidate = undefined

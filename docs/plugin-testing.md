@@ -70,6 +70,7 @@ tests/
 ├── maps.test.ts               Final mappings, original content, and minified server exceptions
 ├── directives.test.ts         Proxy isolation, registration IDs, and failed pairs
 ├── runtime.test.ts            Loader order, DOM execution, import identity, and runtime edits
+├── tooling.test.ts            Formatter output and type-aware lint diagnostics
 ├── application.test.ts        Streaming, request isolation, routes, assets, and graph disposal
 ├── server.test.ts             Fresh Bun process and HTTP responses
 └── formats.test.ts            TSRX styles and ReactiveScript programs

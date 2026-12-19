@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 
 import { moduleId, publicAssets } from './assets'
 import { pageModules } from './discovery'
+import { applicationHandler } from './entry'
 import { buildPair, type ServerFunctionsBuild, type ServerFunctionsOptions } from './pair'
 import type { ApplicationHandler, Assets } from './server'
 
@@ -64,7 +65,7 @@ export async function buildRevision(
 export async function loadApplication(build: ApplicationBuild): Promise<ApplicationHandler> {
   const url = URL.createObjectURL(build.entry)
   try {
-    return ((await import(url)) as { default: ApplicationHandler }).default
+    return applicationHandler(await import(url))
   } finally {
     URL.revokeObjectURL(url)
   }

@@ -42,9 +42,9 @@ export function observe(): AsyncIterable<number> {
     },
   }
 }
-export function reserve(count: number) {
-  if (count > available) throw new Error('Not enough seats in server inventory.')
-  available -= count
+export function reserve(quantity: number) {
+  if (quantity > available) throw new Error('Not enough seats in server inventory.')
+  available -= quantity
   for (const send of clients) send(available)
   return available
 }

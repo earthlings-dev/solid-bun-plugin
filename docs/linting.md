@@ -6,7 +6,7 @@ A Solid project has three different questions to answer. Does the editor underst
 
 ## Check the checkout
 
-From the repository root, run `bun run format`, `bun run typecheck`, and `bun run lint`. Use a Bun build that provides `check`, `lint`, and `fmt`. [The reference version](upstream-testing.md#reference-versions) has all three. Formatting writes the source, tests, example, and package manifest, then runs Cargo's formatter for the optional bridge. Have Rust and `rustfmt` available for that step. Review the resulting changes.
+From the repository root, run `bun run format`, `bun run typecheck`, and `bun run lint`. Use a Bun build that provides `check`, `lint`, and `fmt`. [The reference version](upstream-testing.md#reference-versions) has all three. The format command writes the source, tests, example, Bun configuration, and package manifest, then runs `cargo +nightly fmt` for the optional bridge. Install the nightly Rustfmt component for that step. Review the resulting changes.
 
 | Project | Scope | Why it is separate |
 | --- | --- | --- |
@@ -15,7 +15,39 @@ From the repository root, run `bun run format`, `bun run typecheck`, and `bun ru
 | [`browser/tsconfig.json`](../browser/tsconfig.json) | Playwright and WebView tests and imported helpers | Callbacks run in a browser even though Bun launches the test. |
 | [`native/tsconfig.json`](../native/tsconfig.json) | Native addon integration test and benchmark | Check the driver without requiring a compiled addon for ordinary builds. |
 
-`bun run typecheck` checks all four scopes. A plain `bun check` at the root covers only the first. The Bake browser entry references the DOM library for the hydration root. [`bunfig.toml`](../bunfig.toml) enables type-aware linting, and the lint command accepts zero warnings. Run `cargo clippy --manifest-path native/Cargo.toml --locked --release --all-targets -- -D warnings` for the parser hook. Reactive correctness still needs the review and behavior checks below.
+`bun run typecheck` checks all four scopes. A plain `bun check` at the root covers only the first. The Bake browser entry references the DOM library for the hydration root. [`bunfig.toml`](../bunfig.toml) enables type-aware linting and type diagnostics. The lint command accepts zero warnings. Run `cargo clippy --manifest-path native/Cargo.toml --locked --release --all-targets -- -D warnings` for the [parser hook](native.md#check-the-native-bridge). Reactive correctness still needs the review and behavior checks below.
+
+## Format and lint TypeScript
+
+For a TypeScript-only edit, run `bun fmt src tests browser example native/bridge.test.ts`. The [formatter](https://bun.com/docs/format) uses two spaces, a preferred width of 110 columns, LF endings, single quotes in TypeScript, double quotes in JSX, trailing commas, and semicolons only where the syntax requires them. It sorts imports and preserves prose wrapping. The full command also sorts `package.json`. Rustfmt owns Rust source, and Bun leaves the Cargo manifest and Rust tool configuration alone.
+
+The [linter](https://bun.com/docs/lint) runs built-in rules with the types from each project's configuration. Inspect the effective rules for a file with `bun lint --no-script --print-config src/compile.ts`. The `--no-script` flag addresses Bun's built-in command directly. Use `bun run lint` to run the repository command. The `bun/format` rule catches formatting drift in the files it lints.
+
+| Concern in the [Rust lint catalog](../native/Cargo.toml) | TypeScript protection | Example failure |
+| --- | --- | --- |
+| Unchecked indexing and unwrapping | `noUncheckedIndexedAccess` and `@typescript-eslint/no-non-null-assertion` | Reading `outputs[0]!.text()` on an empty build |
+| Unsafe conversions | `@typescript-eslint/no-unsafe-type-assertion`, the unsafe `any` rules, and `bun/no-cast-to-brand` | Treating a decoded JSON value as a route parameter object without inspecting it |
+| Lost results and cleanup | `no-floating-promises` with `ignoreVoid = false`, `no-misused-promises`, and `no-unsafe-finally` | Ignoring a rejected build or replacing a failure with a return from `finally` |
+| Error provenance | `only-throw-error`, `preserve-caught-error`, and `oxc/missing-throw` | Losing the compiler exception when wrapping it |
+| Numeric operations | `no-loss-of-precision`, `restrict-plus-operands`, and `oxc/bad-min-max-func` | Concatenating a number into an intended sum |
+| Excessive complexity | 7 parameters, 4 nested blocks, 90 function lines excluding blanks and comments, and cyclomatic complexity 20 | A single loader handling selection, lowering, and error recovery in one long branch tree |
+| Side effects | No process exits, host directory changes, direct writes or deletes on `process.env` or `Bun.env`, or elapsed-time checks with `Date.now()` | A test changing the parent environment instead of passing settings to its child |
+| Allocation and module boundaries | `oxc/no-accumulating-spread`, `import/no-cycle`, and type-only imports | Copying an expanding accumulator on every iteration or linking a type dependency at runtime |
+| Reliable tests | `bun:test` checks for skipped or focused tests, dangling matchers, and unobserved promise assertions | A passing suite that silently omits a regression |
+
+The library reserves standard output for its caller. Development diagnostics can use `console.error`. Example executables and benchmark drivers print their URLs and measurements. Solid uses JSX, so the markup checks cover duplicate props, invalid nesting, and script URLs. React hook conventions do not apply to Solid signals.
+
+Consider a build that succeeds with an unexpected set of artifacts. An assertion can convince the type checker that an entry exists while leaving the caller with an unrelated exception. Check the artifact role at the boundary instead.
+
+```ts
+const entry = result.outputs.find((output) => output.kind === 'entry-point')
+if (!entry) throw new Error('Missing compiled entry.')
+const code = await entry.text()
+```
+
+The [tooling tests](../tests/tooling.test.ts) send source to the installed formatter and linter. They check the formatted result, exit code, rule identities, source lines, and severities. The negative case is input text, so the test can exercise invalid code without disabling a rule in the project.
+
+The two languages have different numeric models and type systems. A TypeScript rule cannot establish Rust pointer safety, and the complexity counters measure different properties. JavaScript arithmetic can still exceed the safe integer range. Validate external input at runtime and exercise the actual application behavior.
 
 ## Configure the editor
 

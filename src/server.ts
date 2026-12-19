@@ -102,7 +102,8 @@ export async function createHandler(
     throw new TypeError('Provide authorize before exposing server functions.')
   await app.start?.()
   const missing = () => new Response(null, { status: 404 })
-  const routes = Object.create(null) as ApplicationHandler['routes']
+  const routes: ApplicationHandler['routes'] = {}
+  Object.setPrototypeOf(routes, null)
   for (const { url, type, data } of files) {
     routes[url] = new Response(Uint8Array.fromBase64(data), {
       headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' },
