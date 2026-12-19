@@ -23,7 +23,7 @@ function segment(name: string) {
 }
 
 /** Map index, named pages, [id], [...rest], and _layout to one nested route tree. */
-export function pageModules(root: string): BunPlugin {
+export function pageSource(root: string, directoryRoot = process.cwd()) {
   const tree = directory()
   const glob = new Bun.Glob('**/*.{jsx,tsx}')
   const files = Array.from(glob.scanSync({ cwd: root, onlyFiles: true })).sort()
@@ -47,7 +47,7 @@ export function pageModules(root: string): BunPlugin {
     }
     const slot = layout ? 'layout' : 'page'
     if (current[slot]) throw new SolidError('check', 'Duplicate route ' + file)
-    current[slot] = moduleId(resolve(root, file))
+    current[slot] = moduleId(resolve(root, file), directoryRoot)
   }
   const config: string[] = []
   function component(id: string) {
@@ -81,13 +81,17 @@ export function pageModules(root: string): BunPlugin {
   }
   const configFiles = new Set(
     Array.from(new Bun.Glob('**/*.route.ts').scanSync({ cwd: root }), (file) =>
-      moduleId(resolve(root, file)),
+      moduleId(resolve(root, file), directoryRoot),
     ),
   )
   const routes = emit(tree, '')
-  const contents = `import {lazy} from 'solid-js'
+  return `import {lazy} from 'solid-js'
     ${config.join('\n')}
     export const pages=[${routes.join(',')}]`
+}
+
+export function pageModules(root: string): BunPlugin {
+  const contents = pageSource(root)
   return {
     name: 'solid-pages',
     setup(build) {

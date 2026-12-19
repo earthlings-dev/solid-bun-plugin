@@ -9,8 +9,14 @@ import type { PublicFile } from './representations'
 import type { Assets } from './server'
 
 /** The same spelling is used for lazy module IDs and the server's asset index. */
-export function moduleId(path: string) {
-  return relative(process.cwd(), resolve(path)).replaceAll('\\', '/')
+export function moduleId(path: string, base = process.cwd()) {
+  return relative(base, resolve(path)).replaceAll('\\', '/')
+}
+
+/** Use the same compression settings for asset storage and transfer comparisons. */
+export function compressed(bytes: Uint8Array<ArrayBuffer>) {
+  const br = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
+  return { br, gzip: Bun.gzipSync(bytes) }
 }
 
 /** Compress the final bytes once, after minification, linking, and hashing. */
@@ -18,8 +24,7 @@ function encode(bytes: Uint8Array<ArrayBuffer>, type: string, enabled: boolean) 
   const data = bytes.toBase64()
   if (!enabled || !/^(?:text\/|application\/(?:javascript|json|wasm|xml)|image\/svg\+xml)/i.test(type))
     return { data }
-  const br = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
-  const gzip = Bun.gzipSync(bytes)
+  const { br, gzip } = compressed(bytes)
   return {
     data,
     ...(br.length < bytes.length && { br: br.toBase64() }),

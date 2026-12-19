@@ -106,11 +106,18 @@ export async function serve(cwd: string, ...args: string[]) {
 }
 
 /** Run a copied executable from a directory with no application files and no bun on PATH. */
-export async function launch(cwd: string, command: string[], standalone = false) {
+export async function launch(
+  cwd: string,
+  command: string[],
+  standalone = false,
+  mode?: 'production' | 'development',
+) {
   const start = performance.now()
   const child = Bun.spawn(command, {
     cwd,
-    env: standalone ? { PATH: '', PORT: '0' } : { ...process.env, PORT: '0' },
+    env: standalone
+      ? { PATH: '', PORT: '0' }
+      : { ...process.env, PORT: '0', ...(mode && { NODE_ENV: mode }) },
     stdout: 'pipe',
     stderr: 'pipe',
   })

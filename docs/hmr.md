@@ -19,6 +19,21 @@ Run `bun run dev` in the checkout and open the printed URL. Type `Alex` in the n
 
 Undo the edit, stop the server, and repeat with `bun run dev:reload`. This command leaves refresh disabled. The [Chromium control](../browser/app.test.ts) observes a new document and a fresh counter. Bun's HTML development server owns the watcher in both cases.
 
+## Inspect a reactive update
+
+Run `bun run dev:tools`. Open the browser console, run `window.__SOLID_DIAGNOSTICS__.begin()`, reserve a seat, and run `window.__SOLID_DIAGNOSTICS__.end()`. Look in `attribution.reruns` for the change to `remaining`. A capture also contains `diagnostics`, `records`, cost tables, and feedback. End one session before starting another. To inspect a live capture, call `window.__SOLID_DIAGNOSTICS__.costs()` before `end()`.
+
+The [inspection entry](../example/src/inspect.ts) installs `@solidjs/diagnostics/browser` and enables `@solidjs/web/performance-tracks` before importing the application. In Chromium, start a recording in the Performance panel, make another reservation, and inspect the Solid tracks. Other engines can read the underlying User Timing measures. The page releases the tracks and ends any open capture when the host disposes the module.
+
+| Capability | Bun development example | Solid Vite comparison |
+| --- | --- | --- |
+| Names and locations | The HTML loader calls `transformSourceNames` on selected local scripts that reference Solid. JSX supplies component and binding labels. | The [official plugin](https://github.com/solidjs/solid-vite-plugin#optionsdiagnostics) applies its development naming passes. |
+| Capture and attribution | Use the in-page bridge on `dev:tools`. The example exposes no diagnostic HTTP endpoint. | The tooling test enables `diagnostics`, which also provides Vite's development endpoint. |
+| Performance tracks | The inspection entry enables rich User Timing events. | The tooling test enables `performanceTracks`. |
+| Normal edit measurements | Use `dev` with refresh and no inspection entry. | The comparison disables both injected observers during HMR measurements. |
+
+The [comparison test](../browser/compare.test.ts) sends a diagnostic through the application's own signals instance, observes a real click, checks the attribution data, and requires a performance measure with developer tools metadata. It also checks that the production graph has no diagnostics bridge. The Bun naming pass leaves composed maps, package files, other frontends, and production builds alone. Keep diagnostic captures local because they can include application values and source locations.
+
 ## Make the development server own the graph
 
 Compare [`index.html`](../example/index.html) with [`dev.html`](../example/dev.html). The development page points to the original client entry so the frontend bundler can see its imports.
@@ -96,7 +111,7 @@ Instrument a sibling outside the edited component when investigating refresh. Pr
 
 [Bun's browser HMR API](https://bun.com/docs/bundler/hot-reloading) documents direct `import.meta.hot.accept`, `dispose`, and `data` usage. It also documents limitations on `invalidate`. Registering an empty accept callback can stop propagation while leaving the old component on screen.
 
-Solid's [`transformRefresh` pass](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/compiler/types.d.ts#L232-L278) runs before JSX lowering. It can still see component declarations, dependencies, render calls, and document shells. It emits a registry and calls into the [Solid refresh runtime](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/solid/src/refresh/index.ts#L481-L506). Its Vite mode passes the hot object to that runtime. [Bun requires direct method calls](https://github.com/oven-sh/bun/blob/a04efd85d90501b674357b8fa00df0e345e52187/src/runtime/bake/hmr-module.ts#L241-L255).
+Solid's [`transformRefresh` pass](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/compiler/types.d.ts#L232-L278) runs before JSX lowering. It can still see component declarations, dependencies, render calls, and document shells. It emits a registry and calls into the [Solid refresh runtime](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/solid/src/refresh/index.ts#L481-L506). Solid names its `import.meta.hot` output mode `bundler: "vite"`. This development-only setting selects syntax without loading Vite. [Bun requires direct method calls](https://github.com/oven-sh/bun/blob/a04efd85d90501b674357b8fa00df0e345e52187/src/runtime/bake/hmr-module.ts#L241-L255).
 
 The [adapter](../src/refresh.ts) uses `Bun.Transpiler`'s `define` option to bind `import.meta.hot` expressions to a module-local object. It then adds the direct calls that Bun recognizes. This order keeps the adapter's own calls out of the substitution. The adapter supports Solid's `data`, `dispose`, `accept`, and `invalidate` operations. Keep hand-written HMR logic in separate modules. The substitution applies to expressions throughout the selected module.
 

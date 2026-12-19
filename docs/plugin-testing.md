@@ -35,6 +35,7 @@ Use a macOS host with [Bun WebView's WebKit backend](https://bun.com/docs/runtim
 | `bun run test:chromium` | Run [Playwright](../browser/app.test.ts), including request interception, exception stacks, browser errors, and a held mutation response. |
 | `bun run test:webview` | Request [WebKit explicitly](../browser/webview.test.ts) and verify its user agent before running the shared behavior. A host without that backend fails this suite. |
 | `bun run test:browser` | Run both processes concurrently. A Chromium-only result cannot establish WebKit behavior. |
+| `bun run test:compare` | Run the [Bun and Vite contracts](../browser/compare.test.ts) in both engines in parallel with the [pinned Node toolchain](comparison.md#prepare-the-toolchain). Use `test:compare:chromium` or `test:compare:webview` for a single engine. |
 | `bun test tests/runtime.test.ts` | Render directly in Bun using a preload and the test DOM. This checks a different module loader. |
 | `bun run test:native` | Build the optional Linux addon and compare its results and timings to ordinary builds. |
 | `bun run bench:browser` | Use the [same browser drivers](../browser/drivers.ts) to measure loading, hydration, submissions, and incremental edits concurrently. |

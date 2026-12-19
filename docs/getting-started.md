@@ -133,6 +133,22 @@ function compileSeatPicker(source: string) {
 
 This excerpt explains the loader boundary. Leave it in the plugin. Applying a second JSX pass in the application could change how the same expression is evaluated.
 
+## Optimize a single script
+
+For an entry that produces one self-contained ES module, use the [browser helper](../src/browser.ts). The [checked-in example](../example/build.ts) uses this path. Replace the plugin import, build call, and success check above with the following code. Keep the server that serves `dist/client.js`.
+
+```ts
+import { buildBrowserScript } from "@earthlings/solid-bun-plugin/browser"
+
+const result = await buildBrowserScript({ entrypoint: "./src/client.tsx", sourcemap: true })
+await Bun.write("dist/client.js", result.code)
+if (result.map) await Bun.write("dist/client.js.map", result.map)
+```
+
+Bun resolves imports, passes selected components to Solid's compiler, and handles linking, tree shaking, and minification. The helper returns the emitted module directly. No additional build dependency is required.
+
+The helper accepts `sourceRoots`, `packages`, and `hydratable` with the [plugin defaults](internals.md#factory). The map defaults to off and contains original source when enabled. Publish it only when appropriate. The helper rejects separate stylesheets, chunks, and other assets. Use `Bun.build` for those outputs or [buildApplication](application.md) for coordinated deployments. The [comparison](comparison.md#find-the-extra-javascript) measures the script this helper returns.
+
 ## Observe the result
 
 For the separate application, start the build and server from its directory.

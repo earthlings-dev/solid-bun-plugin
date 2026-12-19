@@ -120,6 +120,8 @@ Run `bun run example:full` and open the Network panel on a fresh visit to `/seat
 
 Each boolean overrides its own default. Pass `precompress: false` when a proxy already compresses your files and you want to save space in the private entry. Pass `minify: false` for readable output. To compare builds, keep the same graph and change one option at a time.
 
+The [minified browser configuration](../src/production.ts) selects production exports, removes unused declarations, sets `__SOLID_SERVER_COMPONENTS__` to `false` for this server-function architecture, and enables [Bun's restructuring pass](https://bun.com/docs/bundler/minifier). This lets Bun inline constants across modules before it names chunks and computes hashes. The server keeps ordinary minification. Restructuring can change the source returned by `Function.prototype.toString()`. Use `minify: false` if a dependency inspects that text. A direct call to `solid()` leaves all bundler options with its caller.
+
 ```text
 Bun links and names the browser file
               │

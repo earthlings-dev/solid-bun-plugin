@@ -22,6 +22,7 @@ Open the printed address and click the button twice. Stop the server with `Ctrl+
 | `bun run example:functions` | `/` in two tabs | Make a reservation in each tab. The server counts down from the same two seats. |
 | `bun run example:full` | `/seats` in two tabs | Reserve once. Both tabs show one seat left. Refresh to read the same inventory from SSR. |
 | `bun run dev:full` | `/` | Add or rename a component under `example/src/pages/`. The browser reloads after a successful build. |
+| `bun run dev:tools` | `/` | [Inspect an update](docs/hmr.md#inspect-a-reactive-update) in Solid's diagnostic bridge and performance tracks. |
 | `bun run example:bake` | `/` and `/events/42` | Bun Bake discovers component pages and renders both inside a common layout. Requires a Bake-capable canary. |
 | `bun run dev:watch` or `bun run dev:hot` | Terminal | Edit the imported picker to print updated HTML after a restart or soft reload. |
 | `bun run example:compile` | Terminal | Build `example/dist/office`, then run it directly. Add `--aot` to build `example/dist/office-aot` instead. |
@@ -70,6 +71,8 @@ await Bun.build({
 })
 ```
 
+For a single browser script, the [`buildBrowserScript` helper](docs/getting-started.md#optimize-a-single-script) returns Bun's minified JavaScript and an optional source map. The checked-in seat picker uses this path. Direct `Bun.build` calls retain control of bundler settings and support multiple assets.
+
 For a server-rendered page, [pair a server build with a hydrating browser build](docs/ssr.md#pair-the-builds). The application owns the HTML response, routes, and initial data. [Solid Router](docs/solid-router.md) demonstrates how to opt in to dependency JSX. [TSRX and ReactiveScript](docs/source-formats.md) have separate experimental plugins for their additional outputs and checks.
 
 **Before adding `"use server"`**, use the [paired server-function build](docs/server-functions.md). The ordinary plugin rejects recognized directives in selected scripts. A file outside its selection, a raw import, or another loader can bypass that check. Keep private code in server modules, review the browser artifacts and maps, and authorize every operation on the server.
@@ -84,6 +87,7 @@ For a server-rendered page, [pair a server build with a hydrating browser build]
 | Package a single executable, or compare AOT and the JIT | [Executable deployment](docs/executables.md) |
 | Benchmark the optional Rust parser hook | [Native compiler bridge](docs/native.md) |
 | Measure hydration, rebuilds, load, and memory across upgrades | [Performance benchmarks](docs/performance.md) |
+| Compare the same Solid application on Bun and Vite with Node | [Comparative benchmarks](docs/comparison.md) |
 | Follow one component through Bun, the compiler, and the renderer | [Architecture](docs/architecture.md) |
 | Understand why a JSX setting alone misses the behavior | [Design decisions](docs/design-decisions.md) |
 | Configure the loader, select files, or diagnose a failed transform | [Plugin internals](docs/internals.md) |

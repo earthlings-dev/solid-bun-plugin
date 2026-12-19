@@ -5,7 +5,60 @@ import { expect, test } from 'bun:test'
 import { solid } from '@earthlings/solid-bun-plugin'
 import type { BunPlugin } from 'bun'
 
-import { execute, project } from './project'
+import { dependencies, exports as entrypoints, peerDependencies, peerDependenciesMeta } from '../package.json'
+import { browserProduction } from '../src/production'
+import { execute, project, required } from './project'
+
+test('published entries and the example build without the comparison toolchain', async () => {
+  const tools = /^(?:vite|rolldown|@solidjs\/vite-plugin|@rolldown\/[^/]+)(?:\/|$)/
+  const declared = [dependencies, peerDependencies, peerDependenciesMeta].flatMap((group) =>
+    Object.keys(group),
+  )
+  expect(declared.filter((name) => tools.test(name))).toEqual([])
+
+  // Keep package imports visible in Bun's graph, including imports inside lazy compiler hooks.
+  const result = await Bun.build({
+    entrypoints: [...Object.values(entrypoints), './example/build.ts'],
+    target: 'bun',
+    packages: 'external',
+    metafile: true,
+    external: ['bun:bake/*'],
+  })
+  const inputs = required(result.metafile, 'published entry graph').inputs
+  const packages = Object.values(inputs).flatMap((file) =>
+    file.imports.map((item) => item.original ?? item.path),
+  )
+  expect(packages).toContain('@solidjs/compiler')
+  expect(packages.filter((name) => tools.test(name))).toEqual([])
+})
+
+test('the optimized browser keeps initialization and removes unused exports and the server component branch', async () => {
+  await using app = await project()
+  await app.write(
+    'src/model.ts',
+    `
+    const state=[]
+    state.push("initialized")
+    export function unused(){return "unreferenced-export"}
+    export function read(){return __SOLID_SERVER_COMPONENTS__?"server-component-only":state.join(",")}
+  `,
+  )
+  await app.write(
+    'src/entry.ts',
+    `import {read} from './model'
+    export default read()`,
+  )
+  const build = await Bun.build({
+    ...browserProduction,
+    entrypoints: [app.path('src/entry.ts')],
+    target: 'browser',
+    plugins: [solid({ generate: 'dom', sourceRoots: [app.dir] })],
+  })
+  expect(await execute(build)).toBe('initialized')
+  const script = await build.outputs[0]?.text()
+  expect(script).not.toContain('server-component-only')
+  expect(script).not.toContain('unreferenced-export')
+})
 
 test('component refresh is confined to development DOM hosts', async () => {
   expect(() => solid({ generate: 'dom', refresh: true })).toThrow('requires dev')

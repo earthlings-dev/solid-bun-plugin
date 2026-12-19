@@ -9,7 +9,7 @@ import { formats } from './formats'
 import { until, type View } from './view'
 
 /** Check query snapshots and live updates independently in each session. */
-async function office(open: () => Promise<View>, url: string) {
+export async function office(open: () => Promise<View>, url: string) {
   await using first = await open()
   await using second = await open()
   await first.visit(url + 'seats')

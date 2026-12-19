@@ -4,7 +4,7 @@ import { cpus } from 'node:os'
 import { dependencies, devDependencies, version } from '../../package.json'
 import { required } from '../project'
 
-type Unit = 'ms' | 'bytes' | 'ops/s' | 'modules'
+type Unit = 'ms' | 'bytes' | 'ops/s' | 'modules' | 'ratio'
 
 export interface Metric {
   unit: Unit
@@ -40,6 +40,10 @@ export class Measurements {
   private readonly series = new Map<string, { unit: Unit; samples: number[] }>()
   private readonly start = now()
   readonly browsers: Record<string, string> = {}
+  readonly tools: Record<string, string> = {}
+  readonly fixtures: Record<string, string> = {}
+  readonly evidence: Record<string, unknown> = {}
+  private readonly pairs = new Map<string, { subject: string; reference: string }>()
 
   constructor(
     readonly runs: number,
@@ -57,14 +61,33 @@ export class Measurements {
     this.series.set(name, series)
   }
 
+  /** Keep absolute costs as well as the paired cost of each subject relative to its control. */
+  pair(subject: string, reference: string) {
+    const name = subject + '.relativeTo.' + reference
+    if (this.pairs.has(name)) throw new Error('Duplicate comparison for ' + name)
+    this.pairs.set(name, { subject, reference })
+  }
+
   report(suite: string) {
     if (!this.series.size) throw new Error('No performance measurements were recorded.')
     const processors = cpus()
     const metrics: Record<string, Metric> = {}
     for (const [name, series] of [...this.series].sort(([a], [b]) => a.localeCompare(b)))
       metrics[name] = summarize(series.unit, series.samples)
+    for (const [pair, { subject, reference }] of this.pairs) {
+      const left = required(metrics[subject], subject)
+      const right = required(metrics[reference], reference)
+      if (left.unit !== right.unit || left.samples.length !== right.samples.length)
+        throw new Error('The paired series differ for ' + subject)
+      const ratios = left.samples.map((sample, index) => {
+        const control = required(right.samples[index], reference)
+        return left.unit === 'ops/s' ? control / sample : sample / control
+      })
+      metrics[pair] = summarize('ratio', ratios)
+    }
+    const comparative = Object.keys(this.tools).length > 0
     return {
-      schema: 1,
+      schema: comparative ? 2 : 1,
       workload: {
         suite,
         runs: this.runs,
@@ -73,6 +96,10 @@ export class Measurements {
         arch: process.arch,
         cpu: processors[0]?.model ?? 'unknown',
         threads: processors.length,
+        ...(comparative && {
+          fixtures: this.fixtures,
+          protocol: suite === 'compare' || suite === 'compare-build' ? 3 : 2,
+        }),
       },
       versions: {
         plugin: version,
@@ -84,8 +111,10 @@ export class Measurements {
         router: devDependencies['@solidjs/router'],
         playwright: devDependencies.playwright,
         ...this.browsers,
+        ...this.tools,
       },
       created: new Date().toISOString(),
+      ...(comparative && { evidence: this.evidence }),
       metrics,
     }
   }
@@ -116,6 +145,21 @@ function previous(input: unknown, name: string, current: Metric) {
   return summary
 }
 
+function baselineTools(report: Report, baseline: object) {
+  if (report.schema !== 2) return {}
+  if (!('versions' in baseline) || !baseline.versions || typeof baseline.versions !== 'object')
+    throw new TypeError('Missing baseline tool versions.')
+  const versions = baseline.versions
+  const previousVersions: Record<string, string> = {}
+  for (const name of Object.keys(report.versions)) {
+    const versionString: unknown = Reflect.get(versions, name)
+    if (typeof versionString !== 'string' || !versionString.trim())
+      throw new TypeError('Missing baseline version for ' + name)
+    previousVersions[name] = versionString
+  }
+  return { previousVersions }
+}
+
 /** Permit version changes while keeping the workload, hardware, and number of samples comparable. */
 export function compare(report: Report, baseline: unknown, tolerance: number) {
   if (!Number.isFinite(tolerance) || tolerance < 0 || tolerance >= 100)
@@ -133,6 +177,7 @@ export function compare(report: Report, baseline: unknown, tolerance: number) {
     !Bun.deepEquals(Object.keys(baseline.metrics).sort(), Object.keys(report.metrics).sort(), true)
   )
     throw new TypeError('Baseline schema, host, workload, or metric names differ.')
+  const tools = baselineTools(report, baseline)
   const changes = []
   for (const [name, metric] of Object.entries(report.metrics)) {
     const before = previous(Reflect.get(baseline.metrics, name), name, metric)
@@ -149,6 +194,7 @@ export function compare(report: Report, baseline: unknown, tolerance: number) {
   }
   return {
     tolerance,
+    ...tools,
     changes,
     regressions: changes.filter((change) => change.regression).map((change) => change.name),
   }

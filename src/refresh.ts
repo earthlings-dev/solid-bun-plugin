@@ -1,5 +1,5 @@
 /**
- * Solid passes a Vite hot object to its refresh runtime. Bun only accepts direct hot operations.
+ * Solid passes import.meta.hot to its refresh runtime. Bun only accepts direct hot operations.
  * Bind the generated expressions through Bun's parser before adding those operations to this module.
  */
 export function adaptRefresh(code: string, loader: 'js' | 'ts'): string {

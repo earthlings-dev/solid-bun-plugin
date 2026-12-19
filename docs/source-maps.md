@@ -20,6 +20,8 @@ await Bun.build({
 
 Serve the linked map alongside its script during debugging. For a server build, use the server entry, `target: "bun"`, and `generate: "ssr"`. Keep server maps private. A map can contain complete source files, including comments and code removed by minification.
 
+The [single-script helper](getting-started.md#optimize-a-single-script) accepts `sourcemap: true`. Bun consumes the compiler map and emits an external map that refers to the original JSX. The helper returns Bun's script and map unchanged. The script can include a debug ID and has no public map link. Use a `SourceMap` response header if you want to make that map available to a debugger.
+
 ## Which position does each stage know?
 
 Consider the failing expression exercised in [Chromium](../browser/app.test.ts). The [Bun server case](../tests/maps.test.ts) also includes a TypeScript non-null assertion, which disappears during compilation.

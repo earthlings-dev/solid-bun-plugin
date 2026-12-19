@@ -2,21 +2,14 @@
  * The private server entry shares application state between SSR and server functions.
  * Bun serves emitted public bytes. Solid commits each page's headers when the shell is ready.
  */
-import {
-  type AssetManifest,
-  createRequestEvent,
-  createSSRResponse,
-  HydrationScript,
-  type JSX,
-  renderToStream,
-  ssr,
-} from '@solidjs/web'
+import { type AssetManifest, createRequestEvent, createSSRResponse, type JSX } from '@solidjs/web'
 import type {
   HandleServerFunctionOptions,
   handleServerFunctionRequest,
 } from '@solidjs/web/server-functions/server'
 import { provideRequestEvent } from '@solidjs/web/storage'
 
+import { renderDocument } from './document'
 import { assetRoute, type PublicFile } from './representations'
 
 /** A browser entry and its generated URL dependencies. All URLs are public. */
@@ -71,17 +64,13 @@ export function streamPage(
     .join('')
   return provideRequestEvent(event, () =>
     createSSRResponse(
-      renderToStream(
-        () => [
-          ssr(
-            `<!doctype html><html lang="en"><head><meta charset="utf-8">${links(assets.styles, 'stylesheet')}${links(assets.preloads, 'modulepreload')}`,
-          ),
-          HydrationScript({}),
-          ssr(`</head><body><main id="root"${data}>`),
-          view(),
-          ssr(`</main>${modules}</body></html>`),
-        ],
-        { signal: request.signal, manifest: assets.manifest },
+      renderDocument(
+        request,
+        view,
+        assets.manifest,
+        modules,
+        links(assets.styles, 'stylesheet') + links(assets.preloads, 'modulepreload'),
+        data,
       ),
       event,
     ),

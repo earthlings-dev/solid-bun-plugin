@@ -10,6 +10,7 @@ import type { BuildConfig, BuildOutput, BunPlugin } from 'bun'
 import { components } from './components'
 import { SolidError } from './diagnostics'
 import type { SolidOptions } from './options'
+import { browserProduction } from './production'
 import type { Source } from './selection'
 
 /** Build a browser entry and a separate Bun handler in memory, without opening a port. */
@@ -108,6 +109,11 @@ function sharedSource() {
   }
 }
 
+function byId(a: ServerFunctionEntry, b: ServerFunctionEntry) {
+  if (a.id === b.id) return 0
+  return a.id < b.id ? -1 : 1
+}
+
 /** Build registrations once for both the standalone dispatcher and the integrated server. */
 export async function buildPair(
   options: ServerFunctionsOptions,
@@ -129,6 +135,7 @@ export async function buildPair(
   const shared = app ? sharedSource() : {}
   const client = await bundle({
     ...config,
+    ...(minify && browserProduction),
     entrypoints: [entry],
     target: 'browser',
     conditions: ['browser', ...extra],
@@ -158,10 +165,7 @@ export async function buildPair(
       ),
     ],
   })
-  const manifest = [...references.values()].sort((a, b) => {
-    if (a.id === b.id) return 0
-    return a.id < b.id ? -1 : 1
-  })
+  const manifest = [...references.values()].sort(byId)
   const ids = manifest.map((fn) => fn.id)
   const pending = new Set(ids)
   const path = './solid-server-functions.mjs'

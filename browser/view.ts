@@ -8,6 +8,7 @@ export interface View extends AsyncDisposable {
   click(selector: string): Promise<void>
   fill(selector: string, value: string): Promise<void>
   read(expression: string): Promise<unknown>
+  heapUsage?(this: void): Promise<number>
   back(): Promise<void>
   navigation(trigger: () => Promise<unknown>): Promise<void>
   errors: string[]

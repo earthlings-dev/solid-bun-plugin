@@ -9,13 +9,17 @@ import { type Measurements, now, repeat } from './measure'
 
 const updatesPerGroup = 2
 
-async function book(endpoint: URL) {
+export async function book(endpoint: URL, buildId?: string) {
   const form = new FormData()
   form.set('count', '1')
   const start = now()
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { origin: endpoint.origin, 'X-Server-Function-Format': '2' },
+    headers: {
+      origin: endpoint.origin,
+      'X-Server-Function-Format': '2',
+      ...(buildId && { 'X-Server-Function-Build': buildId }),
+    },
     body: form,
     signal: AbortSignal.timeout(10000),
   })
@@ -36,7 +40,7 @@ function iterable(value: unknown): value is AsyncIterable<unknown> {
   )
 }
 
-async function subscribe(endpoint: URL, signal: AbortSignal, initial: number) {
+export async function subscribe(endpoint: URL, signal: AbortSignal, initial: number) {
   const start = now()
   const response = await fetch(endpoint, {
     headers: { origin: endpoint.origin, 'X-Server-Function-Format': '8' },

@@ -29,6 +29,14 @@ export async function chromiumView(
     click: (selector) => page.click(selector),
     fill: (selector, value) => page.fill(selector, value),
     read: (expression) => page.evaluate(expression),
+    async heapUsage() {
+      const session = await page.context().newCDPSession(page)
+      try {
+        return (await session.send('Runtime.getHeapUsage')).usedSize
+      } finally {
+        await session.detach()
+      }
+    },
     back: async () => {
       await page.goBack()
     },

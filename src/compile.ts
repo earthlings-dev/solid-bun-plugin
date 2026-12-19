@@ -132,6 +132,7 @@ function lowerComponent(
   if (settings.refresh) {
     contents = transformRefresh(contents, {
       filename: file.filename,
+      // Solid calls its import.meta.hot output mode 'vite'. Bun supplies the hot object.
       bundler: 'vite',
       importSource: 'solid-js/refresh',
     }).code
@@ -159,6 +160,39 @@ function lowerComponent(
   return { contents, loader } as const
 }
 
+/** Label local primitives before refresh adds declarations. Mapped JSX needs the original source. */
+function labelPrimitives(settings: Settings, stages: Stages, selected: Source | undefined, source: string) {
+  return (
+    settings.dev &&
+    stages.html &&
+    !stages.maps &&
+    !stages.styles &&
+    selected &&
+    !selected.package &&
+    (source.includes('solid-js') || source.includes('@solidjs/signals'))
+  )
+}
+
+/** Prefer authored coordinates if refresh inserted declarations before a failing JSX expression. */
+function transformFailure(
+  binding: Binding,
+  file: Source,
+  source: string,
+  settings: Settings,
+  cause: unknown,
+): never {
+  if (cause instanceof SolidError) throw cause
+  if (settings.refresh) {
+    try {
+      const { generate, hydratable, dev } = settings
+      binding.transform(source, { filename: file.filename, generate, hydratable, dev })
+    } catch (authored) {
+      throw new SolidError('transform', detail(authored), file.filename, authored)
+    }
+  }
+  throw new SolidError('transform', detail(cause), file.filename, cause)
+}
+
 /** Return undefined for unclaimed imports. Runtime errors must reject the import directly. */
 export async function compile(request: FileRequest, settings: Settings, stages: Stages = {}) {
   const input = await inputFor(request, settings, stages)
@@ -168,7 +202,8 @@ export async function compile(request: FileRequest, settings: Settings, stages: 
   const lower = !!selected && (!!styles || jsx.test(file.path))
   const checkDirective = !styles && mayHaveDirective(source)
   const original = selected && directives?.observe ? ({ contents: source, loader } as const) : undefined
-  if (!lower && !checkDirective) return original
+  const label = labelPrimitives(settings, stages, selected, source)
+  if (!lower && !checkDirective && !label) return original
   const binding = await compiler()
   try {
     const transformed = checkDirective
@@ -180,20 +215,14 @@ export async function compile(request: FileRequest, settings: Settings, stages: 
           selected ? directives : 'outside',
         )
       : undefined
-    if (!lower) return transformed === undefined ? original : ({ contents: transformed, loader } as const)
-    return lowerComponent(binding, file, source, loader, settings, stages, transformed)
+    const named =
+      label && transformed === undefined
+        ? binding.transformSourceNames(source, { filename: file.filename, root: '.' }).code
+        : transformed
+    if (!lower) return named === undefined ? original : ({ contents: named, loader } as const)
+    return lowerComponent(binding, file, source, loader, settings, stages, named)
   } catch (cause) {
-    if (cause instanceof SolidError) throw cause
-    // Refresh adds declarations before JSX. Recover authored coordinates when the JSX pass failed.
-    if (settings.refresh) {
-      try {
-        const { generate, hydratable, dev } = settings
-        binding.transform(source, { filename: file.filename, generate, hydratable, dev })
-      } catch (authored) {
-        throw new SolidError('transform', detail(authored), file.filename, authored)
-      }
-    }
-    throw new SolidError('transform', detail(cause), file.filename, cause)
+    transformFailure(binding, file, source, settings, cause)
   }
 }
 

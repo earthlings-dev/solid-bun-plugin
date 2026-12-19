@@ -24,6 +24,7 @@ Open the report and compare `unoptimized.entry.identity`, `production.entry.iden
 | `bun run bench --suite stream` | Concurrent HTTP renders held open after the shell, followed by a separate cancellation batch. |
 | `bun run bench --suite live` | Concurrent bookings, subscription setup, and updates to all connected readers. |
 | `bun run bench --suite revisions` | Repeated `Bun.ModuleGraph` replacements with a pending response, a new registration, and a drain check at every step. |
+| `bun run bench:compare` | [Bun and Vite on the same inputs](comparison.md), including browser bundles, the production office, HTTP adapters, package managers, and both browser engines. |
 
 The [runner](../tests/performance/run.ts) writes progress and elapsed time to stderr. Omit `--output` for JSON on stdout. Each report records the workload, host architecture, CPU model, thread count, Bun revision, pinned package versions, and available browser user agents. Keep version control revisions and lockfile identities alongside your reports when evaluating an upgrade.
 

@@ -41,13 +41,16 @@ During setup, `checkTarget` accepts `"browser"` for DOM output and `"bun"` for S
 ```text
 src/
 ├── index.ts         Public solid() factory
+├── browser.ts       Return one minified Bun script and its optional map
 ├── components.ts    Register the component and directive hooks with Bun
 ├── application.ts   Join SSR, hydration, public assets, and registration
 ├── pair.ts          Check shared source and function identities across builds
+├── production.ts    Configure browser tree shaking and cross-module minification
 ├── assets.ts        Build the asset manifest and encode public representations
 ├── representations.ts   Negotiate an encoding and validate the cached response
 ├── discovery.ts     Generate route imports from a single page scan
 ├── server.ts        Assemble streaming responses and HTTP routes
+├── document.ts      Render the shared HTML shell and hydration script
 ├── revisions.ts     Activate candidates and drain old responses
 ├── development.ts   Observe edits and notify open clients
 ├── bake.ts          Register the framework and select the renderer per load
@@ -91,7 +94,7 @@ Find the owning package and normalized file location
                                              │
                           recognized directive? ──yes──▶ diagnostic
                                              │ no
-                                    JSX or TSX? ──no──▶ delegate
+                                    JSX or TSX? ──no──▶ delegate or label dev primitives
                                              │ yes
                                              ▼
                                      Solid transform

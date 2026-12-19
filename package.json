@@ -23,6 +23,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./browser": "./src/browser.ts",
     "./runtime": "./src/runtime.ts",
     "./native": "./src/native.ts",
     "./application": "./src/application.ts",
@@ -41,6 +42,13 @@
   },
   "scripts": {
     "bench": "bun tests/performance/run.ts",
+    "bench:compare": "bun tests/performance/run.ts --suite compare",
+    "bench:compare:build": "bun tests/performance/run.ts --suite compare-build",
+    "bench:compare:http": "bun tests/performance/run.ts --suite compare-http",
+    "bench:compare:install": "bun tests/performance/run.ts --suite compare-install",
+    "bench:compare:browser": "bun tests/performance/run.ts --suite compare-browser",
+    "bench:compare:chromium": "bun tests/performance/run.ts --suite compare-chromium",
+    "bench:compare:webview": "bun tests/performance/run.ts --suite compare-webview",
     "bench:browser": "bun tests/performance/run.ts --suite browser",
     "bench:chromium": "bun tests/performance/run.ts --suite chromium",
     "bench:webview": "bun tests/performance/run.ts --suite webview",
@@ -52,6 +60,9 @@
     "test:native": "bun run build:native && bun test --cwd native bridge.test.ts",
     "test:browser": "bun run --parallel --no-exit-on-error test:chromium test:webview",
     "test:chromium": "bun test --cwd browser app.test.ts",
+    "test:compare": "bun run --parallel --no-exit-on-error test:compare:chromium test:compare:webview",
+    "test:compare:chromium": "COMPARE_ENGINE=chromium bun test --cwd browser compare.test.ts",
+    "test:compare:webview": "COMPARE_ENGINE=webview bun test --cwd browser compare.test.ts",
     "test:webview": "bun test --cwd browser webview.test.ts",
     "example": "bun run --cwd example build.ts",
     "example:ssr": "bun run --cwd example ssr.ts",
@@ -65,21 +76,26 @@
     "example:functions": "bun run --cwd example functions.ts",
     "example:router": "bun run --cwd example ssr.ts --router",
     "dev": "bun run --cwd example dev.ts --refresh",
+    "dev:tools": "bun run --cwd example dev.ts --refresh --tools",
     "dev:reload": "bun run --cwd example dev.ts"
   },
   "dependencies": {
     "@solidjs/compiler": "2.0.4"
   },
   "devDependencies": {
+    "@jridgewell/sourcemap-codec": "1.6.0",
     "@reactivescript/compiler": "0.3.1",
     "@reactivescript/runtime": "0.3.1",
+    "@solidjs/diagnostics": "2.0.5",
     "@solidjs/router": "2.0.1",
     "@solidjs/signals": "2.0.5",
+    "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
     "@types/bun": "1.5.0",
     "happy-dom": "21.0.4",
     "playwright": "1.66.1",
-    "solid-js": "2.0.5"
+    "solid-js": "2.0.5",
+    "vite": "8.4.4"
   },
   "peerDependencies": {
     "@reactivescript/compiler": "0.3.1",

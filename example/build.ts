@@ -1,17 +1,8 @@
 /** Serve the finished bundle. The separate development host watches source files. */
-import { solid } from '@earthlings/solid-bun-plugin'
+import { buildBrowserScript } from '@earthlings/solid-bun-plugin/browser'
 
-const build = await Bun.build({
-  entrypoints: ['./src/client.tsx'],
-  target: 'browser',
-  minify: true,
-  outdir: './dist',
-  naming: '[name].[ext]',
-  plugins: [solid({ generate: 'dom' })],
-  throw: false,
-})
-
-if (!build.success) throw new AggregateError(build.logs, 'Client build failed.')
+const build = await buildBrowserScript({ entrypoint: './src/client.tsx' })
+await Bun.write('./dist/client.js', build.code)
 
 const server = Bun.serve({
   hostname: '127.0.0.1',

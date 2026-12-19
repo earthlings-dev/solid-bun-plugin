@@ -3,12 +3,48 @@ import { expect, test } from 'bun:test'
 import { SourceMap } from 'node:module'
 
 import { solid } from '@earthlings/solid-bun-plugin'
+import { buildBrowserScript } from '@earthlings/solid-bun-plugin/browser'
 import { reactiveScript } from '@earthlings/solid-bun-plugin/reactivescript'
 import { tsrx } from '@earthlings/solid-bun-plugin/tsrx'
 
+import { checkMappedScript } from './performance/targets'
 import { execute, project, sourceMap } from './project'
 
 const marker = 'missingSeat'
+
+test('Bun maps a minified browser expression back to authored JSX', async () => {
+  await using app = await project()
+  const expression = '  return <b>{props.missingSeat()}</b>'
+  const source = `export function Ticket(props) {\n${expression}\n}`
+  await app.write('src/Ticket.tsx', source)
+  const options = { entrypoint: app.path('src/Ticket.tsx'), sourceRoots: [app.dir] }
+  const plain = await buildBrowserScript(options)
+  expect(plain.map).toBeUndefined()
+  const { code, map } = await buildBrowserScript({ ...options, sourcemap: true })
+  if (!map) throw new Error('Missing composed map.')
+  checkMappedScript(plain.code, code, 'bun')
+  const position = code.indexOf(marker)
+  expect(position).toBeGreaterThan(0)
+  const rows = code.slice(0, position).split('\n')
+  const payload = await sourceMap(new Blob([map]))
+  expect(payload.sourcesContent).toContain(source)
+  expect(map).not.toContain(process.cwd())
+  const entry = new SourceMap(payload).findEntry(rows.length - 1, rows.at(-1)?.length ?? 0)
+  expect(entry).toMatchObject({ originalLine: 1, originalColumn: expression.indexOf(marker) })
+})
+
+test('the single script build rejects extra stylesheets before publishing any output', async () => {
+  await using app = await project()
+  await app.write(
+    'src/entry.tsx',
+    `import './theme.css'
+    export const Label=()=> <b>Label</b>`,
+  )
+  await app.write('src/theme.css', 'b{color:red}')
+  await expect(
+    buildBrowserScript({ entrypoint: app.path('src/entry.tsx'), sourceRoots: [app.dir] }),
+  ).rejects.toThrow('single browser script')
+})
 
 test('a selected empty module remains a valid input with source maps enabled', async () => {
   await using app = await project()
