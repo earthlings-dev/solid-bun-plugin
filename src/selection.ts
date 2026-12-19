@@ -21,6 +21,9 @@ export type FileRequest = Pick<OnLoadArgs, 'path' | 'namespace' | 'suffix' | 'wi
 /** Only these extensions contain Solid JSX in the base plugin. */
 export const jsx = /\.[jt]sx$/
 
+/** A server directive can also appear in a module without JSX. */
+export const scripts = /\.[jt]sx?$/
+
 /** Special representations belong to the requesting loader, even if the path ends in JSX. */
 export function ordinary(request: FileRequest): boolean {
   return (

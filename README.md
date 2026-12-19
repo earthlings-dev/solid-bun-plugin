@@ -16,7 +16,10 @@ Open the printed address and click the button twice. Stop the server with `Ctrl+
 | `bun run example` | `/` | A client bundle mounts into an empty page. |
 | `bun run example:ssr` | `/` | The HTML already contains the button. Hydration makes it interactive. |
 | `bun run example:router` | `/seats` | Follow Home and use Back. Navigation stays mounted. |
-| `bun run dev` | `/` | Edit `example/src/SeatPicker.tsx` and watch the page reload. |
+| `bun run dev` | `/` | Type a note, reserve a seat, and edit the picker label. The note survives a compatible component update. |
+| `bun run dev:reload` | `/` | Repeat the edit with full page reloads. Compare the note and counter. |
+| `bun run example:runtime` | Terminal | A preload compiles the server entry and prints the button as HTML. This command exits. |
+| `bun run example:functions` | `/` in two tabs | Make a reservation in each tab. The server counts down from the same two seats. |
 
 ## What changes after a click
 
@@ -47,6 +50,8 @@ await Bun.build({
 
 For a server-rendered page, [pair a server build with a hydrating browser build](docs/ssr.md#pair-the-builds). The application owns the HTML response, routes, and initial data. [Solid Router](docs/solid-router.md) demonstrates how to opt in to dependency JSX. [TSRX and ReactiveScript](docs/source-formats.md) have separate experimental plugins for their additional outputs and checks.
 
+**Before adding `"use server"`**, use the [paired server-function build](docs/server-functions.md). The ordinary plugin rejects recognized directives in selected scripts. A file outside its selection, a raw import, or another loader can bypass that check. Keep private code in server modules, review the browser artifacts and maps, and authorize every operation on the server.
+
 ## Choose a starting point
 
 | I want to… | Read |
@@ -55,6 +60,9 @@ For a server-rendered page, [pair a server build with a hydrating browser build]
 | Follow one component through Bun, the compiler, and the renderer | [Architecture](docs/architecture.md) |
 | Understand why a JSX setting alone misses the behavior | [Design decisions](docs/design-decisions.md) |
 | Configure the loader, select files, or diagnose a failed transform | [Plugin internals](docs/internals.md) |
+| Debug an exception in the original JSX | [Composed source maps](docs/source-maps.md) |
+| Run Solid source directly in Bun or its test runner | [Runtime preloads](docs/runtime.md) |
+| Call a server operation from a browser component | [Server functions](docs/server-functions.md) |
 | Serve HTML and hydrate the existing button | [Server rendering and hydration](docs/ssr.md) |
 | Add navigation without losing JSX inside a dependency | [Solid Router](docs/solid-router.md) |
 | Distinguish JSX, TSRX, and ReactiveScript inputs | [Source formats](docs/source-formats.md) |
@@ -63,4 +71,4 @@ For a server-rendered page, [pair a server build with a hydrating browser build]
 | Check a compiler, runtime, or router upgrade | [Upstream testing](docs/upstream-testing.md) |
 | Review types, reactive reads, and import boundaries | [Type checking and linting](docs/linting.md) |
 
-The [reference versions](docs/upstream-testing.md#reference-versions) identify the tested compiler and runtime combination. Solid 1, runtime preloads, state-preserving refresh, and composed bundle source maps are outside this API.
+The [reference versions](docs/upstream-testing.md#reference-versions) describe the tested Solid 2 stack on Linux x64. Solid 1 and other platforms are outside this support range.

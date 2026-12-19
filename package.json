@@ -1,7 +1,7 @@
 {
   "name": "@earthlings/solid-bun-plugin",
   "version": "0.1.0",
-  "description": "Compile Solid 2 components for browser and server bundles with Bun.",
+  "description": "Compile Solid 2 components for Bun builds, development, and direct execution.",
   "license": "MIT",
   "type": "module",
   "repository": "https://github.com/earthlings-dev/solid-bun-plugin",
@@ -16,6 +16,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./runtime": "./src/runtime.ts",
+    "./server-functions": "./src/server-functions.ts",
     "./tsrx": "./src/tsrx.ts",
     "./reactivescript": "./src/reactivescript.ts"
   },
@@ -26,8 +28,11 @@
     "test:browser": "bun test --cwd browser",
     "example": "bun run --cwd example build.ts",
     "example:ssr": "bun run --cwd example ssr.ts",
+    "example:runtime": "bun run --cwd example --preload ./preload.ts src/print.tsx",
+    "example:functions": "bun run --cwd example functions.ts",
     "example:router": "bun run --cwd example ssr.ts --router",
-    "dev": "bun run --cwd example dev.ts"
+    "dev": "bun run --cwd example dev.ts --refresh",
+    "dev:reload": "bun run --cwd example dev.ts"
   },
   "dependencies": {
     "@solidjs/compiler": "2.0.4"

@@ -38,16 +38,22 @@ function diagnostic(item: unknown, entry: string, cwd: string): PluginMessage {
   }
 }
 
+/** Code and mappings must come from the same checked input, even when two entries share it. */
+interface ModuleOutput {
+  code: string
+  map: string | null
+}
+
 /** One entry owns every compiled dependency and the program stylesheet for this target. */
 export class Program {
   /** Distinguish dependencies shared by several programs in one build. */
   readonly suffix: string
   /** Map absolute dependency paths to already lowered JavaScript. */
-  readonly modules: ReadonlyMap<string, string>
+  readonly modules: ReadonlyMap<string, ModuleOutput>
   /** The published compiler returns one sheet for the entire program. */
   readonly css: string
 
-  constructor(index: number, modules: Map<string, string>, css: string) {
+  constructor(index: number, modules: Map<string, ModuleOutput>, css: string) {
     this.suffix = `?solid-rx-dep=${index}`
     this.modules = modules
     this.css = css
@@ -75,12 +81,15 @@ export function decode(
       typeof input['css'] === 'string' &&
       object(modules)
     ) {
-      const code = new Map<string, string>()
+      const code = new Map<string, ModuleOutput>()
       for (const [path, output] of Object.entries(modules)) {
         if (!object(output) || typeof output['code'] !== 'string') {
           throw new SolidError('transform', 'Missing ReactiveScript module text.', sourceName(path, cwd))
         }
-        code.set(resolve(path), output['code'])
+        code.set(resolve(path), {
+          code: output['code'],
+          map: typeof output['map'] === 'string' ? output['map'] : null,
+        })
       }
       if (code.has(entry)) return new Program(index, code, input['css'])
     }

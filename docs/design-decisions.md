@@ -74,6 +74,19 @@ A blanket `.tsx` filter can capture another renderer's files in a mixed project.
 
 An unrelated file should reach the next loader. A syntax error in an owned file should fail this build. Falling through on that error can produce output from a different JSX transform and turn a precise diagnostic into a broken page.
 
+## Choose the smallest owner that can deliver the behavior
+
+The same seat picker can be a static illustration, a live component, or a control that spends real inventory. An integration that owns too little can silently ship a database operation. One that owns too much can force a widget to adopt a server and a router.
+
+| Decision | What the simpler approach loses | When the simpler approach works |
+| --- | --- | --- |
+| Forward an inline [compiler map](source-maps.md) | A linker alone sees the generated helpers. A correct filename can point to the wrong expression. | An application intentionally distributes no source maps. |
+| Register a [runtime preload](runtime.md) explicitly | Calling the build factory inside a module arrives too late for its static imports. | A prebuilt server entry contains no application JSX. |
+| Use [Solid's refresh runtime](hmr.md) | A host that accepts the module without patching live components can leave stale UI. | A full reload is safe when reconstructing state is cheap. |
+| Compile [server functions](server-functions.md) as a pair | Rendering HTML creates no client proxy or matching HTTP registration. | A client-only counter needs no shared inventory or endpoint. |
+
+The application supplies routes and access checks because it knows the authenticated principal, what each operation may change, and which URLs to expose. A library imported for JSX compilation cannot infer those choices safely. A framework can compose the same entry points with its own conventions.
+
 ## Defer optimization until the cost is known
 
 The initial design keeps no plugin cache or worker pool. The [compiler wrapper](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/compiler/index.js) schedules `transformAsync` through a promise that calls `transform`. Awaiting it alone establishes no parallel execution.

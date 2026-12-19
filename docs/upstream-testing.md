@@ -67,6 +67,6 @@ For the shop case, compare the returned entry and module keys against `main.rx`,
 3. Change one compatible group at a time. When peers force a coordinated update, record the group. Inspect actual resolved packages before attributing a change to one member.
 4. Compare the same input at the direct compiler boundary, Bun loader, final bundle, and runtime. Preserve diagnostics from the first differing stage. Recheck a neighboring case that should remain unchanged.
 5. Explain every changed expectation. If the direct compiler agrees but the Bun result differs, inspect selection, loader choice, and runtime resolution. If both transforms change, inspect the upstream options and release before accepting new snapshots.
-6. Publish a support claim only for the combinations exercised. Distinguish passed checks, failures, skipped cases, and checks that never ran. State any important limit, such as testing reload without component refresh.
+6. Publish a support claim only for the combinations exercised. Distinguish passed checks, failures, skipped cases, and checks that never ran. Check [composed positions](source-maps.md), [direct execution](runtime.md), [refresh and fallback](hmr.md), and [paired function dispatch](server-functions.md) independently. A change in a runtime condition can leave successful builds with inert behavior.
 
 A useful result names the input and tells the next maintainer where to reproduce the difference. A count of matching upstream fixtures cannot replace the application behavior the fixtures were chosen to protect.

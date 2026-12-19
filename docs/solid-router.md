@@ -105,4 +105,4 @@ The [paired build](../example/ssr.ts) uses [`routes.tsx`](../example/src/routes.
 
 A page reload can produce the right address and heading. Persistent layout identity distinguishes that outcome from client navigation. The [anchor claim tests](https://github.com/solidjs/solid-router/blob/7347290a64408d8abe1c4c12d35c74ce0625dd7a/test/claims.spec.tsx) exercise the separate cooperation between emitted element claims, the web runtime, and the router's handling of active links. Check both behaviors.
 
-File-system routes, server functions, and the router's server integration each introduce separate entry points. The source-package case above establishes no automatic wiring for those features.
+The [server-function example](server-functions.md) exposes a request handler independently of this router. Route discovery, navigation after a submission, and revalidation require application policy. Selecting the router's JSX package alone leaves those decisions with the application.

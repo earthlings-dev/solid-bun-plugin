@@ -4,18 +4,18 @@
 
 A file that produces a Solid component can still need a different loader. The useful question is what the compiler must know before it can return the module, and what the bundler must preserve afterward.
 
-The base loader covers `.jsx` and `.tsx`. Register the experimental [TSRX](../src/tsrx.ts) and [ReactiveScript](../src/reactivescript.ts) adapters separately when the application uses those languages. Both target `Bun.build`. The [development host](hmr.md) exercises only the base loader.
+The base loader compiles `.jsx` and `.tsx` and checks selected scripts for [server directives](server-functions.md). Register the experimental [TSRX](../src/tsrx.ts) and [ReactiveScript](../src/reactivescript.ts) adapters separately when the application uses those languages. Both target `Bun.build` and support [composed JavaScript maps](source-maps.md). The [development host](hmr.md) exercises only the base loader.
 
 | Input | Unit of compilation | Responsible compiler | What the adapter receives |
 | --- | --- | --- | --- |
 | `.jsx` | One file | `@solidjs/compiler` | Lowered module text and an optional map |
 | `.tsx` | One file | `@solidjs/compiler` | Lowered module text that may retain TypeScript, plus an optional map |
 | `.tsrx` | One file with a separate syntax frontend | `@solidjs/compiler` | Lowered module, map, extracted CSS, and scope metadata |
-| `.rx` | Program reachable from an entry | `@reactivescript/compiler` | JSON describing modules and styles, diagnostics, or a compiler error |
+| `.rx` | Program reachable from an entry | `@reactivescript/compiler` | JSON with code and a line map per module and a shared stylesheet, diagnostics, or a compiler error |
 
 ## Choose the loaders for a build
 
-This example assumes `src/client.tsx` imports components written in all three syntaxes, including the program entry `src/picker.rx`. Omit adapters the application does not use. The base plugin and TSRX share `SolidOptions`. ReactiveScript takes `generate`, optional `hydratable`, and a nonempty `entries` array. Resolve entry paths from the working directory where you call the factory.
+This example assumes `src/client.tsx` imports components written in all three syntaxes, including the program entry `src/picker.rx`. Omit adapters the application does not use. The base plugin and TSRX share `SolidOptions`. Leave `refresh` off for these builds. ReactiveScript takes `generate`, optional `hydratable`, and a nonempty `entries` array. Resolve entry paths from the working directory where you call the factory.
 
 ```ts
 import { solid } from "@earthlings/solid-bun-plugin"

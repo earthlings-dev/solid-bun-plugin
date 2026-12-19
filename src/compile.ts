@@ -1,61 +1,159 @@
 /** Lower original source once. Bun retains the file's import graph and removes residual TypeScript. */
-import type { transform, TransformResult } from '@solidjs/compiler'
+import { basename } from 'node:path'
+
+import type { transformDirectives, TransformDirectivesResult } from '@solidjs/compiler'
 
 import { dependencies } from '../package.json'
 import { bindingError, detail, report, SolidError } from './diagnostics'
+import { withMap } from './maps'
 import type { Settings } from './options'
-import { type FileRequest, select, type Source } from './selection'
+import { adaptRefresh } from './refresh'
+import { type FileRequest, jsx, ordinary, scripts, select, type Source } from './selection'
 import type { LinkStyle } from './styles'
 
 /** Defer the native binding until the first owned file needs it. */
-async function compiler(): Promise<typeof transform> {
+async function compiler() {
   try {
-    return (await import('@solidjs/compiler')).transform
+    return await import('@solidjs/compiler')
   } catch (cause) {
     throw bindingError('@solidjs/compiler', dependencies['@solidjs/compiler'], cause)
   }
 }
 
+/** The two builds share a manifest. Ordinary compilation has no authority to expose a function. */
+export interface Directives {
+  /** Associate an input with Solid's wire IDs before either bundle leaves the build. */
+  record(file: Source, source: string, result: TransformDirectivesResult): void
+}
+
+/** Optional stages belong to a single build. Runtime imports have no bundler options. */
+interface Stages {
+  /** The HTML overlay needs a complete location or no structured location at all. */
+  html?: boolean
+  /** Only ordinary builds can compose compiler input maps. */
+  maps?: boolean
+  /** A separate frontend supplies scoped styles for TSRX. */
+  styles?: { filter: RegExp; link: LinkStyle }
+  /** Only a paired build can register server functions. */
+  directives?: Directives
+}
+
 /** Keep I/O errors separate from syntax errors. Empty source and empty compiled modules are valid. */
-async function compile(file: Source, { generate, hydratable, dev }: Settings): Promise<TransformResult> {
-  let source: string
+async function read(file: Source) {
   try {
-    source = await Bun.file(file.path).text()
+    return await Bun.file(file.path).text()
   } catch (cause) {
     throw new SolidError('read', detail(cause).replaceAll(file.path, file.filename), file.filename, cause)
   }
-  const transform = await compiler()
+}
+
+/** Solid decodes escapes when parsing string literals. Only its parser can confirm a directive. */
+function mayHaveDirective(source: string) {
+  return source.includes('use server') || source.includes('\\')
+}
+
+/** Keep this decision ahead of JSX lowering so server-only imports disappear before Bun links them. */
+function applyDirective(
+  parse: typeof transformDirectives,
+  file: Source,
+  source: string,
+  generate: Settings['generate'],
+  policy: Directives | 'outside' | undefined,
+): string | undefined {
+  const result = parse(source, {
+    filename: file.filename,
+    root: '.',
+    mode: generate === 'dom' ? 'client' : 'server',
+  })
+  if (!result.valid) return
+  if (policy === 'outside')
+    throw new SolidError(
+      'check',
+      'A server directive is outside the selected source roots and packages. Select its owner before publishing the client.',
+      file.filename,
+    )
+  if (!policy)
+    throw new SolidError(
+      'check',
+      'The "use server" directive requires buildServerFunctions(). Use a selected JS, TS, JSX, or TSX module and build both targets together.',
+      file.filename,
+    )
+  policy.record(file, source, result)
+  return result.code
+}
+
+/** Return undefined for unclaimed imports. Runtime errors must reject the import directly. */
+export async function compile(
+  request: FileRequest,
+  settings: Settings,
+  { styles, maps, directives }: Stages = {},
+) {
+  const selected = await select(request, settings, styles?.filter ?? scripts)
+  // A paired browser build must never silently send an unselected directive module to Bun.
+  const inspectOnly =
+    !selected && directives && settings.generate === 'dom' && ordinary(request) && scripts.test(request.path)
+  if (!selected && !inspectOnly) return
+  const file = selected ?? { path: request.path, filename: basename(request.path) }
+  const source = await read(file)
+  const lower = !!selected && (!!styles || jsx.test(file.path))
+  const checkDirective = !styles && mayHaveDirective(source)
+  if (!lower && !checkDirective) return
+  const { generate, hydratable, dev } = settings
+  const { transform, transformDirectives, transformRefresh } = await compiler()
   try {
-    const result = transform(source, {
+    const loader = file.path.endsWith('.jsx') || file.path.endsWith('.js') ? 'js' : 'ts'
+    const transformed = checkDirective
+      ? applyDirective(transformDirectives, file, source, generate, inspectOnly ? 'outside' : directives)
+      : undefined
+    if (!lower) return transformed === undefined ? undefined : ({ contents: transformed, loader } as const)
+    let contents = transformed ?? source
+    if (settings.refresh) {
+      contents = transformRefresh(contents, {
+        filename: file.filename,
+        bundler: 'vite',
+        importSource: 'solid-js/refresh',
+      }).code
+    }
+    // A map back to the original directive module could put private source inside a public proxy.
+    const sourceMap = !!maps && transformed === undefined
+    const { code, css, map } = transform(contents, {
       filename: file.filename,
       generate,
       hydratable,
       dev,
+      sourceMap,
       moduleName: '@solidjs/web',
     })
-    if (typeof result?.code !== 'string') throw new TypeError('The Solid compiler returned no module text.')
-    return result
+    if (typeof code !== 'string') throw new TypeError('The Solid compiler returned no module text.')
+    contents = code
+    if (settings.refresh) contents = adaptRefresh(contents, loader)
+    if (styles) {
+      // The directive parser only accepts JavaScript and TypeScript. Check TSRX after its frontend.
+      if (mayHaveDirective(contents)) applyDirective(transformDirectives, file, contents, generate, undefined)
+      if (typeof css !== 'string') throw new Error('Missing TSRX stylesheet output.')
+      if (css) contents = styles.link(file.path, contents, css)
+    }
+    if (sourceMap) contents = withMap(contents, map, file)
+    return { contents, loader } as const
   } catch (cause) {
+    if (cause instanceof SolidError) throw cause
+    // Refresh adds declarations before JSX. Recover authored coordinates when the JSX pass failed.
+    if (settings.refresh) {
+      try {
+        transform(source, { filename: file.filename, generate, hydratable, dev })
+      } catch (authored) {
+        throw new SolidError('transform', detail(authored), file.filename, authored)
+      }
+    }
     throw new SolidError('transform', detail(cause), file.filename, cause)
   }
 }
 
 /** Select the input language before reading. Once selected, an error must stop the loader chain. */
-export async function load(
-  request: FileRequest,
-  settings: Settings,
-  styles?: { filter: RegExp; link: LinkStyle },
-) {
+export async function load(request: FileRequest, settings: Settings, stages?: Stages) {
   try {
-    const file = await select(request, settings, styles?.filter)
-    if (!file) return
-    const { code, css } = await compile(file, settings)
-    if (styles && typeof css !== 'string')
-      throw new SolidError('transform', 'Missing TSRX stylesheet output.', file.filename)
-    const contents = styles && css ? styles.link(file.path, code, css) : code
-    const loader: 'js' | 'ts' = file.path.endsWith('.jsx') ? 'js' : 'ts'
-    return { contents, loader }
+    return await compile(request, settings, stages)
   } catch (error) {
-    return report(error)
+    return report(error, stages?.html)
   }
 }

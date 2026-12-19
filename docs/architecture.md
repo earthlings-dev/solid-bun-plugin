@@ -40,7 +40,7 @@ Read the vertical source chain as dependency edges. Bun discovers those edges wh
 1. Bun calls the plugin's `setup` and registers a file loader. The loader receives a resolved module with a physical location.
 2. The plugin checks whether the file belongs to this Solid compilation. For an owned `.tsx` file it reads the original text, including the JSX, and supplies the filename and rendering options to `transform`.
 3. Solid lowers the JSX. It can preserve TypeScript syntax such as `createSignal<number>`. Passing `loader: "ts"` lets Bun finish that work.
-4. Bun resolves `./seats` relative to `SeatPicker.tsx`. The default loader supplies the value of `capacity`. Replacing it with an `import type` would remove the value needed to initialize the signal.
+4. Bun resolves `./seats` relative to `SeatPicker.tsx`. The plugin checks the selected TypeScript module for server directives and delegates ordinary TypeScript to Bun. The default loader supplies the value of `capacity`. Replacing it with an `import type` would remove the value needed to initialize the signal.
 5. Bun links the graph into the client artifact. Only when the browser executes that artifact does `render` create the component and install its live event behavior.
 
 A successful file transform establishes step 3. It cannot tell you that the application found the right runtime, loaded its bundle, or reacted to a click.
@@ -113,4 +113,24 @@ The server sends HTML and the bootstrap needed for hydration. The browser receiv
 | Track signals and update nodes | Solid core and web runtime | Reads, writes, scheduled work, and DOM effects |
 | Deliver changes to a running page | [Development server](hmr.md) | A rebuild followed by a reload or a verified replacement |
 
-The same factory runs in `Bun.build` and the example's [HTML development host](hmr.md). The former returns artifacts, and the latter also tracks edits and reloads the page. A runtime preload or framework integration would need its own registration and lifecycle tests.
+## Choose a host
+
+The point of registration determines when the compiler runs and who owns the result. The hosts converge on [selection](../src/selection.ts) and [compilation](../src/compile.ts). A browser script never needs the native compiler.
+
+```text
+Bun.build ────────────▶ components ───┐
+HTML development host ▶ components ───┼──▶ select ──▶ compile ──▶ code + loader
+Bun.plugin preload ───▶ runtime ──────┘                              │
+                                                                    ├─▶ bundler links artifacts
+                                                                    ├─▶ dev host delivers an edit
+                                                                    └─▶ runtime executes a module
+```
+
+| Application need | Entry point | Lifetime and result |
+| --- | --- | --- |
+| Ship or debug a bundle | `solid` with `Bun.build` | One setup per build. The linker can consume [inline compiler maps](source-maps.md). |
+| Edit an open page | `solid` in `[serve.static]` | The [development host](hmr.md) watches the graph. A refresh registry belongs to one live browser module. |
+| Execute TSX directly | [`registerSolid`](runtime.md) | One explicit registration in a Bun runtime. Imports share the module cache. |
+| Invoke a server operation | [`buildServerFunctions`](server-functions.md) | The client graph determines a private registration entry. The application mounts the resulting handler. |
+
+A paired build uses the same component hooks twice. Its manifest connects the two targets. A preload has no second target, and a browser refresh has no authority to create a server route. Keeping these choices separate lets an application bring its own router, HTTP policy, and entry points.

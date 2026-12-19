@@ -13,7 +13,9 @@ The [seat picker example](getting-started.md) builds on startup. Its server retu
 | Runtime `--hot` | Bun reloads changed server modules | Server code can change within a running process. | Browser modules and Solid component state have a separate lifetime. |
 | [Bun HTML development server](https://bun.com/docs/bundler/fullstack) | The server observes an edit in its frontend graph | The development bundle can be updated and delivered to connected clients. | Verify which loader ran, whether the page reloaded, and which state survived. |
 
-Run `bun run dev` in the checkout and open the printed URL. Edit the label in `example/src/SeatPicker.tsx` after reserving a seat. The [Chromium test](../browser/app.test.ts) observes a new document and a fresh counter after this edit. The `dev` compiler flag controls output. Bun's HTML development server owns the watcher. The plugin has no state-preserving refresh pass.
+Run `bun run dev` in the checkout and open the printed URL. Type `Alex` in the note field and reserve a seat. Change `Reserve` to `Book` in [`SeatPicker.tsx`](../example/src/SeatPicker.tsx). Expect `Book · 2 left` and the existing note. The [development entry](../example/src/development.tsx) keeps the note in a separate component and displays its signal in an `output` element. This lets you see that the signal survived even if the browser would restore an input's text by itself.
+
+Undo the edit, stop the server, and repeat with `bun run dev:reload`. This command leaves refresh disabled. The [Chromium control](../browser/app.test.ts) observes a new document and a fresh counter. Bun's HTML development server owns the watcher in both cases.
 
 ## Make the development server own the graph
 
@@ -21,7 +23,7 @@ Compare [`index.html`](../example/index.html) with [`dev.html`](../example/dev.h
 
 ```diff
 -<script type="module" src="/client.js"></script>
-+<script type="module" src="./src/client.tsx"></script>
++<script type="module" src="./src/development.tsx"></script>
 ```
 
 The [development host](../example/dev.ts) imports its HTML as a module. Returning `Bun.file("./index.html")` directly, as the static example does, hands the browser the unprocessed document.
@@ -49,10 +51,12 @@ The example runs from `example/` so Bun reads [its configuration](../example/bun
 ```ts
 import { solid } from "@earthlings/solid-bun-plugin"
 
-export default solid({ generate: "dom", dev: true })
+export default solid({ generate: "dom", dev: true, refresh: true })
 ```
 
-Use this sequence to trace an edit to the imported `seats.ts`. The example has no accepting boundary for the component.
+The checkout passes `--refresh` to `dev.ts` to choose the setting. For a dedicated development configuration, the explicit value above suffices. Keep `refresh` off in production. It requires DOM output and `dev: true`. The plugin rejects refresh in ordinary `Bun.build` calls, in the runtime loader, and under `NODE_ENV=production`. The compiler's `dev` flag alone only changes development output. The HTML host must also resolve the development exports of `solid-js`, `solid-js/refresh`, and `@solidjs/web`.
+
+Use this sequence to trace an edit to the imported `seats.ts`. The reload control has no accepting boundary for the component.
 
 ```text
 Save src/seats.ts
@@ -90,8 +94,36 @@ Instrument a sibling outside the edited component when investigating refresh. Pr
 
 [Bun's browser HMR API](https://bun.com/docs/bundler/hot-reloading) documents direct `import.meta.hot.accept`, `dispose`, and `data` usage. It also documents limitations on `invalidate`. Registering an empty accept callback can stop propagation while leaving the old component on screen.
 
-Solid has a separate [`transformRefresh` pass](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/compiler/types.d.ts) and a [development refresh runtime](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/solid/src/refresh/index.ts#L481-L506). The latter's ESM path passes a callback to the hot API and can request invalidation when a replacement is missing or incompatible. An API with a similar `accept` method is insufficient evidence that those paths work in Bun.
+Solid's [`transformRefresh` pass](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/compiler/types.d.ts#L232-L278) runs before JSX lowering. It can still see component declarations, dependencies, render calls, and document shells. It emits a registry and calls into the [Solid refresh runtime](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/solid/src/refresh/index.ts#L481-L506). Its Vite mode passes the hot object to that runtime. [Bun requires direct method calls](https://github.com/oven-sh/bun/blob/a04efd85d90501b674357b8fa00df0e345e52187/src/runtime/bake/hmr-module.ts#L241-L255).
 
-Before enabling a refresh path, exercise a compatible component edit, an incompatible export change, a failed edit followed by a repair, and teardown. Make the fallback observable. If the host cannot safely invalidate a partially applied patch, keep the component outside the accepting boundary and verify the host's reload behavior.
+The [adapter](../src/refresh.ts) uses `Bun.Transpiler`'s `define` option to bind `import.meta.hot` expressions to a module-local object. It then adds the direct calls that Bun recognizes. This order keeps the adapter's own calls out of the substitution. The adapter supports Solid's `data`, `dispose`, `accept`, and `invalidate` operations. Keep hand-written HMR logic in separate modules. The substitution applies to expressions throughout the selected module.
+
+```text
+Old module disposed ──▶ mark acceptance pending
+                                 │
+                   evaluate replacement
+                                 │
+          ┌──────────────────────┴─────────────────────┐
+          ▼                                            ▼
+  Solid registers a callback                  registration disappeared
+          │                                            │
+          ▼                                            │
+  Bun calls the old callback                            │
+          │                                            │
+  Solid waits for hydration                            │
+          │                                            │
+  compare registries ─── incompatible ────────────────▶ reload
+          │
+          ▼
+  update affected owners, keep unrelated state
+```
+
+Solid emits an empty acceptance call before registering its callback. The adapter waits for the callback to establish a boundary. Bun retains module data across the edit. The old callback checks whether the new module registered, so removing the last component cannot silently leave the old UI running. Solid can also request invalidation when a component disappears from a registry. The adapter reloads the document because [Bun's native invalidation operation](https://github.com/oven-sh/bun/blob/a04efd85d90501b674357b8fa00df0e345e52187/src/runtime/bake/hmr-module.ts#L310-L314) is unavailable.
+
+The [component comparison](https://github.com/solidjs/solid/blob/c6b68980dfd19825eb7e5a072a4fd91ce436ace1/packages/solid/src/refresh/index.ts#L247-L284) belongs to Solid. A changed signature or dependency can remount a subtree. Reinterpreting an old numeric signal as a new object would be unsafe. Keep state that must survive a picker remount in a stable ancestor or sibling.
+
+## Recover after an error
+
+Change `onClick` to `on:click`, observe the diagnostic, and restore `onClick` with a different label. The overlay should disappear and the next click should decrement once. A repair can involve a reload. Check compiler output first if no updated module arrives. The plugin retries the JSX pass on the original text after a refresh failure to recover authored error positions. Supplying just a filename to the HTML host can corrupt its [location decoder](https://github.com/oven-sh/bun/blob/a04efd85d90501b674357b8fa00df0e345e52187/src/runtime/bake/client/error-serialization.ts#L68-L83), which reads line zero as an absent location.
 
 A mounted root owns its disposer. When a host explicitly replaces that root, call the disposer once before leaving the old tree behind. Verify a single click after several updates produces exactly one reservation. Emitted cleanup code, a handler called in isolation, and a real browser update provide different evidence.

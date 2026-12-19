@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import type { BunPlugin } from 'bun'
 
 import { report, SolidError } from './diagnostics'
+import { mapsEnabled, withMap } from './maps'
 import { checkTarget, configure, physical, type SolidOptions } from './options'
 import { Program, program } from './program'
 import { ordinary, sourceName } from './selection'
@@ -45,6 +46,7 @@ export function reactiveScript(options: ReactiveScriptOptions): BunPlugin {
     name: 'solid-rx',
     setup(build) {
       checkTarget(settings, build.config.target)
+      const maps = mapsEnabled(build.config)
       const link = styles(build, 'solid-rx')
       // Bun passes the importing module's program to this callback. The suffix separates shared dependencies.
       build.onResolve({ namespace: 'file', filter }, ({ path, resolveDir, pluginData }) => {
@@ -70,11 +72,14 @@ export function reactiveScript(options: ReactiveScriptOptions): BunPlugin {
           if (!dependency && index < 0) return
           const output = dependency ? pluginData : await program(file, settings, index)
           if (!(output instanceof Program)) return output
-          const code = output.modules.get(file)
-          if (code === undefined)
+          const module = output.modules.get(file)
+          if (module === undefined)
             throw new SolidError('transform', 'Missing checked module.', sourceName(file, settings.cwd))
+          const text = dependency ? module.code : link(file, module.code, output.css)
           return {
-            contents: dependency ? code : link(file, code, output.css),
+            contents: maps
+              ? withMap(text, module.map, { path: file, filename: sourceName(file, settings.cwd) })
+              : text,
             loader: 'js',
             pluginData: output,
           }

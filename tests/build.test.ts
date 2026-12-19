@@ -7,6 +7,26 @@ import type { BunPlugin } from 'bun'
 
 import { execute, project } from './project'
 
+test('component refresh is confined to development DOM hosts', async () => {
+  expect(() => solid({ generate: 'dom', refresh: true })).toThrow('requires dev')
+  expect(() => solid({ generate: 'ssr', dev: true, refresh: true })).toThrow('DOM')
+  const build = (dev: boolean, refresh: boolean) =>
+    Bun.build({
+      entrypoints: ['./example/src/client.tsx'],
+      target: 'browser',
+      metafile: true,
+      plugins: [solid({ generate: 'dom', sourceRoots: ['example/src'], dev, refresh })],
+    })
+  expect(() => build(true, true)).toThrow('HTML development')
+  for (const dev of [true, false]) {
+    const result = await build(dev, false)
+    if (!result.metafile) throw new Error('Missing dependency graph.')
+    const modules = Object.keys(result.metafile.inputs)
+    expect(modules.some((path) => path.includes('solid-js/dist/refresh'))).toBe(false)
+    expect(modules.some((path) => path.endsWith('SeatPicker.tsx'))).toBe(true)
+  }
+})
+
 test('a skipped file reaches the next loader and an owned compiler error stops the chain', async () => {
   await using app = await project()
   await app.write(

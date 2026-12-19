@@ -38,10 +38,13 @@ tests/
 ├── selection.test.ts          Options, roots, links, and package ownership
 ├── transform.test.ts          Original source, loaders, and development labels
 ├── build.test.ts              Loader chaining, graph inputs, and recovery
+├── maps.test.ts               Final mappings, original content, and minified server exceptions
+├── directives.test.ts         Proxy isolation, registration IDs, and failed pairs
+├── runtime.test.ts            Loader order, fresh processes, and import identity
 ├── server.test.ts             Fresh Bun process and HTTP responses
 └── formats.test.ts            TSRX styles and ReactiveScript programs
 browser/
-└── app.test.ts                Mount, hydration, routing, real edits, and computed styles
+└── app.test.ts                Browser errors, HTTP calls, refresh, mount, hydration, routing, and styles
 ```
 
 [The test helper](../tests/project.ts) creates a fresh project under `tests/`, where the package and its dependencies resolve normally. The browser and server checks copy [the example](../example/src/SeatPicker.tsx) without its output directory. An older bundle cannot satisfy a new run. Reusing the running example matters because a hand-written fixture without `import { capacity }` would quietly stop testing the transitive edge.
@@ -107,7 +110,7 @@ A second control changes the client's initial capacity only. The server button i
 
 The [Chromium suite](../browser/app.test.ts) starts the [HTML development host](hmr.md#make-the-development-server-own-the-graph) against a private fixture copy. It reserves a seat and writes a new label, then waits for a document navigation and a reset count. It introduces `on:click`, waits for the actual server diagnostic, repairs the source with a distinct label, and clicks again. No step calls the plugin's loader or reloads the page manually.
 
-Capture navigation separately from a module update. A reload is acceptable for the baseline. A claim of state preservation must additionally pass the [state and identity checks](hmr.md#distinguish-a-reload-from-a-replacement). Never manually invoke a callback in a test intended to prove that the host dispatched it.
+With `--refresh`, the same host must preserve a sibling signal and the original input through ten edits. After each edit the test checks one reservation and one live component owner. Removing an exported component must navigate. A separate case holds a real hydration boundary, waits for the new module to evaluate, and checks that the existing button survives until release. See [state and identity checks](hmr.md#distinguish-a-reload-from-a-replacement). Never manually invoke a callback in a test intended to prove that the host dispatched it.
 
 ### When a test stops halfway
 
@@ -121,6 +124,6 @@ Capture navigation separately from a module update. A reload is acceptable for t
 
 ## Isolation and cleanup
 
-Pure option and selection tests can run concurrently. Builds can overlap when their inputs, output paths, and state are independent. Give each server its own available port and each browser run its own context. Isolate runtime plugin registration in a fresh process if that host is added.
+Pure option and selection tests can run concurrently. Builds can overlap when their inputs, output paths, and state are independent. Give each server its own available port and each browser run its own context. Isolate [runtime registration](runtime.md) in a fresh process. Conversely, the [server function](server-functions.md) test needs two independent browser contexts sharing one server process. Separate processes could never demonstrate a shared counter.
 
 On success, failure, or timeout, release held requests, dispose mounted roots while their page exists, close browser contexts, stop servers and child processes, and remove only test-owned fixture copies after all writers exit. Report a cleanup failure alongside the original failure. A green assertion with a leaked server is an incomplete run.

@@ -150,7 +150,7 @@ Open the printed URL. Inspect the button after each interaction.
 | Click again | `Reserve · 0 left` | `disabled === true` |
 | Try another click | `Reserve · 0 left` | Still disabled |
 
-Press `Ctrl+C` to stop the server. Change only `capacity` to `1`, rerun the command, and reload. One click should now disable the button. The changed starting value exercises the ordinary TypeScript dependency even though that file never matches the JSX filter.
+Press `Ctrl+C` to stop the server. Change only `capacity` to `1`, rerun the command, and reload. One click should now disable the button. The plugin checks the ordinary TypeScript dependency for server directives and leaves its value and type syntax to Bun.
 
 This example builds once and serves static responses. Editing a file alone will leave the browser unchanged. See [Watch mode and HMR](hmr.md) for the additional work an updating development server must do.
 

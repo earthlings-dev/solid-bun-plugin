@@ -15,6 +15,8 @@ export interface SolidOptions {
   readonly hydratable?: boolean
   /** Include Solid's development names and locations. Defaults to false. */
   readonly dev?: boolean
+  /** Enable Solid component refresh in Bun's HTML development host. Requires DOM output and dev. */
+  readonly refresh?: boolean
   /** Directories relative to the factory's working directory. Defaults to ['src']. Use [] for packages only. */
   readonly sourceRoots?: readonly string[]
   /** Exact names of dependencies that ship JSX. Defaults to an empty list. */
@@ -27,7 +29,7 @@ export interface Settings extends Required<SolidOptions> {
   readonly cwd: string
 }
 
-const keys = new Set(['generate', 'hydratable', 'dev', 'sourceRoots', 'packages'])
+const keys = new Set(['generate', 'hydratable', 'dev', 'refresh', 'sourceRoots', 'packages'])
 const packageName = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/
 
 function list(name: 'sourceRoots' | 'packages', values: readonly string[]): string[] {
@@ -67,20 +69,30 @@ export function configure(options: SolidOptions): Settings {
   for (const key of Object.keys(options)) {
     if (!keys.has(key)) throw new SolidError('setup', `Unknown option ${key}.`)
   }
-  const { generate, hydratable = false, dev = false, sourceRoots = ['./src'], packages = [] } = options
+  const {
+    generate,
+    hydratable = false,
+    dev = false,
+    refresh = false,
+    sourceRoots = ['./src'],
+    packages = [],
+  } = options
   if (generate !== 'dom' && generate !== 'ssr') {
     throw new SolidError('setup', `Expected generate to be dom or ssr. Received ${String(generate)}.`)
   }
-  for (const [key, value] of Object.entries({ dev, hydratable })) {
+  for (const [key, value] of Object.entries({ dev, hydratable, refresh })) {
     if (typeof value !== 'boolean')
       throw new SolidError('setup', `Expected a boolean for ${key}. Received ${String(value)}.`)
   }
+  if (refresh && (!dev || generate !== 'dom'))
+    throw new SolidError('setup', 'Refresh requires dev and DOM output.')
   const cwd = physical(process.cwd())
   return Object.freeze({
     cwd,
     generate,
     hydratable,
     dev,
+    refresh,
     sourceRoots: Object.freeze(list('sourceRoots', sourceRoots).map((root) => physical(resolve(cwd, root)))),
     packages: Object.freeze(list('packages', packages)),
   })

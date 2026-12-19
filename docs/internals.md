@@ -15,6 +15,7 @@ export interface SolidOptions {
   readonly generate: "dom" | "ssr"
   readonly hydratable?: boolean
   readonly dev?: boolean
+  readonly refresh?: boolean
   readonly sourceRoots?: readonly string[]
   readonly packages?: readonly string[]
 }
@@ -27,6 +28,7 @@ export declare function solid(options: SolidOptions): BunPlugin
 | `generate` | Required | `"dom"` emits code for browser nodes. `"ssr"` emits code that a server renderer consumes. |
 | `hydratable` | `false` | Enable hydration on this side of a paired build. Set it on both sides when reusing server markup. |
 | `dev` | `false` | Request Solid compiler diagnostics and development output. The application still controls runtime conditions, minification, and the development server. |
+| `refresh` | `false` | Enable the [component refresh pass](hmr.md) in the HTML development host. Requires `dev: true` and `generate: "dom"`. |
 | `sourceRoots` | `["./src"]` | Directories containing application JSX. Resolve relative entries from the working directory at factory creation. An empty list opts out of application files. |
 | `packages` | `[]` | Exact package names whose JSX should be compiled. This list is independent of application roots and Bun's export conditions. |
 
@@ -38,10 +40,15 @@ During setup, `checkTarget` accepts `"browser"` for DOM output and `"bun"` for S
 
 ```text
 src/
-├── index.ts         solid() and Bun hook registration
+├── index.ts         Public solid() factory
+├── components.ts    Register the component and directive hooks with Bun
+├── runtime.ts       Install a process-local loader from a preload
+├── server-functions.ts  Build browser references and the matching server handler
 ├── options.ts       Validate the request and freeze build-specific choices
 ├── selection.ts     Identify a file's owner and input language
 ├── compile.ts       Call the upstream compiler and select the return loader
+├── maps.ts          Pass a portable compiler map to the linker
+├── refresh.ts       Connect Solid's refresh calls to Bun's browser API
 ├── diagnostics.ts   Preserve the failing phase, source location, and cause
 ├── tsrx.ts          Select TSRX files for the Solid compiler
 ├── reactivescript.ts  Associate a dependency with the program that imported it
@@ -49,11 +56,11 @@ src/
 └── styles.ts        Connect extracted CSS to the owning module
 ```
 
-The base adapter uses Bun's builder only in `index.ts`. [`select`](../src/selection.ts) and [`load`](../src/compile.ts) also work with the request fields used by the loader. The optional adapters register their own hooks. Each failure is classified at the operation that caused it, before Bun converts the result to build logs.
+The [build adapter](../src/components.ts) registers `load`, which translates a compiler failure into a Bun diagnostic. The [runtime adapter](runtime.md) supplies the file namespace and calls `compile` directly so the importing program receives a rejected import. Both use [`select`](../src/selection.ts). The optional language adapters register their own hooks.
 
 ## Select a file
 
-[Bun's onLoad contract](https://bun.com/docs/bundler/plugins#onload) distinguishes skipping a module from returning its contents. Filter first on the `file` namespace and `/\.[jt]sx$/`. Match the resolved filename, including the final extension. Treat a match as a candidate.
+[Bun's onLoad contract](https://bun.com/docs/bundler/plugins#onload) distinguishes skipping a module from returning its contents. Filter first on the `file` namespace and `/\.[jt]sx?$/`. An ordinary `.ts` or `.js` can contain a server directive. Only `.tsx` and `.jsx` continue to the JSX compiler. The following selector describes the default plugin.
 
 ```text
 Resolved file candidate
@@ -68,9 +75,16 @@ Find the owning package and normalized file location
     └─ application ─▶ inside a root? ─────yes──┤
                            └── no ──▶ skip     │
                                                ▼
-                                      Read and transform
-                                         /           \
-                              code + loader       diagnostic
+                                        Read source
+                                             │
+                          recognized directive? ──yes──▶ diagnostic
+                                             │ no
+                                    JSX or TSX? ──no──▶ delegate
+                                             │ yes
+                                             ▼
+                                     Solid transform
+                                         /       \
+                              code + loader     diagnostic
 ```
 
 The selector resolves links in roots and candidates, then compares whole path components. A sibling named `src-old` cannot match `src`. A `node_modules` component in the requested or physical path still requires package permission under a selected root. For an external workspace or installed dependency, `packageFile` looks for the nearest named manifest. It stops at the application directory or a `node_modules` boundary so a nested dependency cannot borrow its parent's permission.
@@ -82,7 +96,8 @@ Ordinary bundle loads have a file path, an empty or absent `suffix`, and no extr
 | `src/client.tsx` | Compile, return `ts` | Application entry with JSX and possible type syntax |
 | `src/SeatPicker.tsx` | Compile, return `ts` | A transitive import follows the same rule |
 | `src/Badge.jsx` | Compile, return `js` | JSX source without a TypeScript pass |
-| `src/seats.ts` | Skip | Bun already handles it |
+| `src/seats.ts` | Check and delegate | No server directive, so Bun handles the ordinary TypeScript. |
+| `src/reservations.ts` | Reject a recognized directive | Only [paired builds](server-functions.md) create proxies and register the matching implementation. |
 | `src-old/SeatPicker.tsx` | Skip | A sibling of the selected root |
 | `src/SeatPicker.tsx?raw` | Skip special request | The consumer asked for a different representation |
 | `@solidjs/router`'s `dist/routers/factory.jsx` | Skip unless the package is selected | Source distribution of a dependency |
@@ -117,11 +132,11 @@ position in client.js
                               └── Solid mapping ────▶ original JSX expression
 ```
 
-The plugin does not request or compose compiler maps. To evaluate a future mapping change, cause an error on a known expression after multiline JSX. A map that lands on an injected helper has lost a stage, even when the filename looks right.
+Set `inputSourcemaps: true` and enable `sourcemap` on `Bun.build`. [`maps.ts`](../src/maps.ts) validates a single input, removes the native file location, and appends the map after any generated stylesheet import. Bun resolves the input name from the module's directory. [Composed source maps](source-maps.md) walks through a real exception, differences in precision, and the privacy boundary for server functions.
 
 ## Report the first failing operation
 
-`SolidError` exposes `phase`, `file` when available, and the original `cause` for wrapped failures. The loader returns Bun error messages for these failures. Inspect `result.logs` with `throw: false` or the build rejection with the default setting. A native compiler can supply only a diagnostic frame. The plugin keeps that text and leaves unavailable coordinates unset.
+`SolidError` exposes `phase`, `file` when available, and the original `cause` for wrapped failures. The loader returns Bun error messages for these failures. Inspect `result.logs` with `throw: false` or the build rejection with the default setting. The plugin preserves the compiler's text and reads a trailing `(line:column)` when present. The Bun HTML overlay expects a positive line number for a structured location. Without one the adapter leaves the filename in the text and omits the location. See [error recovery](hmr.md#recover-after-an-error).
 
 | Phase | Preserve | Action |
 | --- | --- | --- |
@@ -129,7 +144,7 @@ The plugin does not request or compose compiler maps. To evaluate a future mappi
 | Binding load | Compiler version, platform, and underlying import error | Report a build-host problem. No component has been transformed. |
 | Read | Portable file identity and I/O cause | Fail the accepted request. |
 | Transform | Original diagnostic, filename, and available location | Report the authored location when known. Never guess coordinates in generated code. |
-| ReactiveScript check | Each code, rule, message, file, and available start position | Repair the authored equation or syntax and rebuild the program. |
+| Check | A directive or registration conflict, or a ReactiveScript diagnostic with its code, rule, and available position | Check which build owns the operation. For ReactiveScript, repair the equation or syntax and rebuild the program. |
 | Resolve or link | Missing specifier and importing file | Let Bun report its own resolution failure. |
 | Execute | Renderer identity and first runtime error | Inspect the consuming graph. A successful build cannot exclude a wrong runtime. |
 

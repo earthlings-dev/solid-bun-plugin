@@ -34,7 +34,16 @@ export function bindingError(name: string, version: string, cause: unknown): Sol
 }
 
 /** Bindings can return a diagnostic frame without structured coordinates. Keep the frame intact. */
-export function report(error: unknown): PluginMessages {
+export function report(error: unknown, html = false): PluginMessages {
   if (!(error instanceof SolidError)) throw error
-  return { errors: [{ text: error.message, location: error.file ? { file: error.file } : null }] }
+  // Bun's HTML overlay reads line zero as an absent location. A file alone corrupts the next field.
+  const point = error.phase === 'transform' && error.message.match(/\(([1-9]\d*):(\d+)\)$/)
+  const file = error.file
+  const location =
+    file && point
+      ? { file, line: Number(point[1]), column: Number(point[2]) }
+      : file && !html
+        ? { file }
+        : null
+  return { errors: [{ text: error.message, location }] }
 }
