@@ -1,0 +1,17 @@
+[fmt]
+printWidth = 110
+tabWidth = 2
+semi = false
+singleQuote = true
+proseWrap = "preserve"
+sortImports = true
+
+[lint]
+typeAware = true
+
+[test]
+root = "./tests"
+randomize = true
+coverageSkipTestFiles = true
+# Test bundles loaded from blob URLs contain the entire application runtime.
+coveragePathIgnorePatterns = ["node_modules/**", "tests/**", "example/**", "browser/**", "blob:*"]

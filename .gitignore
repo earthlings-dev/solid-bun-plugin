@@ -56,6 +56,9 @@ typings/
 # TypeScript cache
 *.tsbuildinfo
 
+# Isolated Bun test projects
+/tests/.tmp*/
+
 # Optional npm cache directory
 .npm
 

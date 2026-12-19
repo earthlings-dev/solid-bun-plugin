@@ -1,0 +1,55 @@
+{
+  "name": "@earthlings/solid-bun-plugin",
+  "version": "0.1.0",
+  "description": "Compile Solid 2 components for browser and server bundles with Bun.",
+  "license": "MIT",
+  "type": "module",
+  "repository": "https://github.com/earthlings-dev/solid-bun-plugin",
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "docs"
+  ],
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tsrx": "./src/tsrx.ts",
+    "./reactivescript": "./src/reactivescript.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check && bun check -p example && bun check -p browser",
+    "lint": "bun lint --max-warnings 0",
+    "format": "bun fmt src tests browser example package.json",
+    "test:browser": "bun test --cwd browser",
+    "example": "bun run --cwd example build.ts",
+    "example:ssr": "bun run --cwd example ssr.ts",
+    "example:router": "bun run --cwd example ssr.ts --router",
+    "dev": "bun run --cwd example dev.ts"
+  },
+  "dependencies": {
+    "@solidjs/compiler": "2.0.4"
+  },
+  "peerDependencies": {
+    "@reactivescript/compiler": "0.3.1",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
+  },
+  "peerDependenciesMeta": {
+    "@reactivescript/compiler": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@reactivescript/compiler": "0.3.1",
+    "@reactivescript/runtime": "0.3.1",
+    "@solidjs/signals": "2.0.5",
+    "@solidjs/router": "2.0.1",
+    "@solidjs/web": "2.0.5",
+    "@types/bun": "1.5.0",
+    "playwright": "1.66.1",
+    "solid-js": "2.0.5"
+  }
+}
